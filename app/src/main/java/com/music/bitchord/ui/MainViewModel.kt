@@ -2950,7 +2950,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (localPlaylist != null) {
                 name = localPlaylist.title
                 credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, localPlaylist.songs.size)
-                artwork = localPlaylist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+                artwork = localPlaylist.coverUrl
             }
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
@@ -3158,6 +3158,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retitleDetail(browseId: String, title: String) {
         if (title.isBlank()) return
         _detailStack.value = _detailStack.value.map { if (it.browseId == browseId) it.copy(title = title) else it }
+    }
+
+    /** A playlist's cover was picked or removed: the open page follows without reloading. */
+    fun rethumbDetail(browseId: String, thumbnailUrl: String?) {
+        _detailStack.value = _detailStack.value.map { if (it.browseId == browseId) it.copy(thumbnailUrl = thumbnailUrl) else it }
     }
 
     fun reloadLocalDetail(browseId: String) {
