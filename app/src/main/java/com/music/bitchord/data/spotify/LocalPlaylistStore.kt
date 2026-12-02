@@ -2,18 +2,31 @@ package com.music.bitchord.data.spotify
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 data class LocalPlaylist(
     val id: String,
     val title: String,
     val songs: List<Song>,
+    /** Absolute path of a cover picked from the gallery (a copy kept in app storage), or null. */
+    val coverPath: String? = null,
 ) {
     val browseId: String get() = "local:playlist:$id"
+
+    /** What the card and the page show: the picked cover, else the first track's art. */
+    val coverUrl: String?
+        get() = coverPath?.let { "file://$it" }
+            ?: songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
 }
 
 object LocalPlaylistStore {
@@ -21,12 +34,14 @@ object LocalPlaylistStore {
     private const val KEY_PLAYLISTS = "playlists_json"
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var coverDir: File
 
     private val _playlists = MutableStateFlow<List<LocalPlaylist>>(emptyList())
     val playlists = _playlists.asStateFlow()
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        coverDir = File(context.applicationContext.filesDir, "playlist_covers")
         load()
     }
 
@@ -57,7 +72,9 @@ object LocalPlaylistStore {
                     )
                     songs.add(song)
                 }
-                list.add(LocalPlaylist(id, title, songs))
+                val cover = obj.optString("coverPath", "")
+                    .takeIf { it.isNotBlank() && it != "null" && File(it).exists() }
+                list.add(LocalPlaylist(id, title, songs, cover))
             }
             _playlists.value = list
         }
@@ -73,6 +90,76 @@ object LocalPlaylistStore {
     }
 
     class AddResult(val added: Int, val alreadyThere: Int)
+
+    class ImportResult(val created: Int, val merged: Int, val songs: Int)
+
+    /**
+     * Reads a backup code from the first SpideyFy app (`{"app":"spideyfy",...}`)
+     * and files its playlists here. A playlist whose name is already taken is
+     * merged into that one instead (only the songs it lacks are added), so
+     * importing the same code twice changes nothing. Throws on a code that
+     * isn't a SpideyFy backup.
+     */
+    fun importSpideyfyBackup(raw: String): ImportResult {
+        val root = JSONObject(raw.trim())
+        require(root.optString("app") == "spideyfy") { "Not a SpideyFy backup" }
+        val data = root.getJSONObject("data")
+        val listed = data.opt("spideyfy-playlists")
+        val array = when (listed) {
+            is JSONArray -> listed
+            is String -> JSONArray(listed)
+            else -> JSONArray()
+        }
+        val incoming = ArrayList<Pair<String, List<Song>>>()
+        for (i in 0 until array.length()) {
+            val p = array.optJSONObject(i) ?: continue
+            val title = p.optString("name").trim().ifBlank { "SpideyFy playlist" }
+            val tracks = p.optJSONArray("tracks") ?: JSONArray()
+            val songs = ArrayList<Song>()
+            for (j in 0 until tracks.length()) {
+                val t = tracks.optJSONObject(j) ?: continue
+                val videoId = t.optString("videoId").ifBlank { t.optString("id") }
+                if (videoId.isBlank()) continue
+                val cover = t.optString("cover").takeIf { it.startsWith("http") }
+                songs.add(
+                    Song(
+                        videoId = videoId,
+                        title = t.optString("title"),
+                        artist = t.optString("artist"),
+                        thumbnailUrl = cover,
+                        durationText = t.optString("durationLabel").takeIf { it.isNotBlank() },
+                        albumName = t.optString("album").takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+            incoming.add(title to songs)
+        }
+        var current = _playlists.value
+        var created = 0
+        var merged = 0
+        var songCount = 0
+        val stamp = System.currentTimeMillis()
+        incoming.forEachIndexed { index, (title, songs) ->
+            val unique = songs.distinctBy { it.videoId }
+            val existing = current.firstOrNull { it.title.equals(title, ignoreCase = true) }
+            if (existing != null) {
+                val known = existing.songs.mapTo(HashSet()) { it.videoId }
+                val fresh = unique.filter { known.add(it.videoId) }
+                if (fresh.isNotEmpty()) {
+                    current = current.map { if (it.id == existing.id) it.copy(songs = it.songs + fresh) else it }
+                    merged++
+                    songCount += fresh.size
+                }
+            } else {
+                current = listOf(LocalPlaylist(id = "sp_local_${stamp}_$index", title = title, songs = unique)) + current
+                created++
+                songCount += unique.size
+            }
+        }
+        _playlists.value = current
+        persist(current)
+        return ImportResult(created, merged, songCount)
+    }
 
     /**
      * Adds [songs] to every playlist whose id is in [ids], each song at most
@@ -101,6 +188,9 @@ object LocalPlaylistStore {
     }
 
     fun deletePlaylist(id: String) {
+        _playlists.value
+            .filter { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
+            .forEach { it.coverPath?.let { path -> File(path).delete() } }
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated
         persist(updated)
@@ -132,6 +222,68 @@ object LocalPlaylistStore {
         persist(updated)
     }
 
+    /**
+     * Copies the gallery picture at [uri] into app storage (shrunk to at most
+     * 1024 px, upright) and makes it the cover of the playlist at [id]. The
+     * copy means the cover survives the gallery app, a moved file or a revoked
+     * permission. Blocking: call it off the main thread. Returns the new cover
+     * path, or null when the picture can't be read.
+     */
+    fun setCover(context: Context, id: String, uri: Uri): String? {
+        if (!this::prefs.isInitialized) return null
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        val current = _playlists.value.firstOrNull { it.id == cleanId } ?: return null
+        val resolver = context.contentResolver
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= COVER_MAX_PX) sample *= 2
+            val decoded = resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return@runCatching null
+            val degrees = resolver.openInputStream(uri)?.use {
+                when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+            val scale = COVER_MAX_PX.toFloat() / maxOf(decoded.width, decoded.height)
+            val matrix = Matrix().apply {
+                if (scale < 1f) postScale(scale, scale)
+                if (degrees != 0f) postRotate(degrees)
+            }
+            if (matrix.isIdentity) decoded else Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        }.getOrNull() ?: return null
+        // A new file name each time, so the image loader's cache never serves the old cover.
+        val target = runCatching {
+            coverDir.mkdirs()
+            val file = File(coverDir, "cover_${cleanId}_${System.currentTimeMillis()}.jpg")
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            file
+        }.getOrNull() ?: return null
+        current.coverPath?.let { File(it).delete() }
+        updateCover(cleanId, target.absolutePath)
+        return target.absolutePath
+    }
+
+    fun clearCover(id: String) {
+        val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
+        _playlists.value.firstOrNull { it.id == cleanId }?.coverPath?.let { File(it).delete() }
+        updateCover(cleanId, null)
+    }
+
+    private fun updateCover(cleanId: String, path: String?) {
+        val updated = _playlists.value.map { if (it.id == cleanId) it.copy(coverPath = path) else it }
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    private const val COVER_MAX_PX = 1024
+
     fun getPlaylist(id: String): LocalPlaylist? {
         val cleanId = id.removePrefix("local:playlist:").removePrefix("VL")
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
@@ -145,6 +297,7 @@ object LocalPlaylistStore {
                 val pObj = JSONObject()
                 pObj.put("id", playlist.id)
                 pObj.put("title", playlist.title)
+                pObj.put("coverPath", playlist.coverPath ?: "")
                 val songsArray = JSONArray()
                 for (song in playlist.songs) {
                     val sObj = JSONObject()
