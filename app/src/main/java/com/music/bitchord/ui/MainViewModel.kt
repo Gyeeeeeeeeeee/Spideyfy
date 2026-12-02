@@ -636,6 +636,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * album page and pressing back returns to the album, not to search.
      */
     private val _detailStack = MutableStateFlow<List<DetailPage>>(emptyList())
+    // A playlist kept on this device gets a new cover (or loses it): an open page follows.
+    private val followLocalPlaylistCovers = viewModelScope.launch {
+        com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect { lists ->
+            _detailStack.value = _detailStack.value.map { page ->
+                val local = lists.firstOrNull { it.browseId == page.browseId }
+                if (local != null && local.coverUrl != page.thumbnailUrl) page.copy(thumbnailUrl = local.coverUrl) else page
+            }
+        }
+    }
     val detailStack: StateFlow<List<DetailPage>> = _detailStack.asStateFlow()
 
     /**
@@ -3158,11 +3167,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retitleDetail(browseId: String, title: String) {
         if (title.isBlank()) return
         _detailStack.value = _detailStack.value.map { if (it.browseId == browseId) it.copy(title = title) else it }
-    }
-
-    /** A playlist's cover was picked or removed: the open page follows without reloading. */
-    fun rethumbDetail(browseId: String, thumbnailUrl: String?) {
-        _detailStack.value = _detailStack.value.map { if (it.browseId == browseId) it.copy(thumbnailUrl = thumbnailUrl) else it }
     }
 
     fun reloadLocalDetail(browseId: String) {
