@@ -790,6 +790,11 @@ private fun BitChordApp(
     // file on it, and for "New playlist" on Local Music's Playlists tab.
     var offlinePlaylistTarget by remember { mutableStateOf<Song?>(null) }
     var creatingOfflinePlaylist by remember { mutableStateOf(false) }
+    // The same again over the app's own playlists (LocalPlaylistStore), which
+    // hold streamed tracks and need no account: what the picker falls back to
+    // while signed out.
+    var appPlaylistTarget by remember { mutableStateOf<Song?>(null) }
+    var creatingAppPlaylist by remember { mutableStateOf(false) }
     var showSpotifyImportDialog by remember { mutableStateOf(false) }
     // Which album or playlist the collection menu is open on, or null when it
     // is shut. One slot for every surface that can open it — the shelves on
@@ -3129,7 +3134,7 @@ private fun BitChordApp(
                                     // Only the Playlists shelf can grow one — see
                                     // [PlaylistShelf].
                                     onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                                        { creatingPlaylist = true }
+                                        { if (signedIn) creatingPlaylist = true else creatingAppPlaylist = true }
                                     } else {
                                         null
                                     },
@@ -3708,8 +3713,12 @@ private fun BitChordApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    viewModel.loadPlaylists()
-                                    playlistTarget = song
+                                    if (signedIn) {
+                                        viewModel.loadPlaylists()
+                                        playlistTarget = song
+                                    } else {
+                                        appPlaylistTarget = song
+                                    }
                                 },
                                 onBrowseClick = { item ->
                                     viewModel.recordEntity(SearchHistoryEntity(
@@ -3878,7 +3887,7 @@ private fun BitChordApp(
                                 // album or a Liked Music card gets. Holding an artist still
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
-                                onNewPlaylist = { creatingPlaylist = true },
+                                onNewPlaylist = { if (signedIn) creatingPlaylist = true else creatingAppPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                 replay = {
@@ -4727,6 +4736,8 @@ private fun BitChordApp(
                     songActions = null
                     if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
                         offlinePlaylistTarget = song
+                    } else if (!signedIn) {
+                        appPlaylistTarget = song
                     } else {
                         viewModel.loadPlaylists()
                         playlistTarget = song
@@ -5318,6 +5329,62 @@ private fun BitChordApp(
                 },
                 onCreate = { title, _ ->
                     OfflinePlaylists.create(title, listOfNotNull(target))
+                    if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                },
+            )
+        }
+
+        // ---- Add to an app playlist / new app playlist (signed out) ----
+        // The same sheet over LocalPlaylistStore: playlists kept on this
+        // device that can hold streamed tracks, with no account behind them.
+        if (appPlaylistTarget != null || creatingAppPlaylist) {
+            val target = appPlaylistTarget
+            val dismiss = {
+                appPlaylistTarget = null
+                creatingAppPlaylist = false
+            }
+            val choices = remember(localPlaylists) {
+                localPlaylists.map { playlist ->
+                    UserPlaylist(
+                        playlistId = playlist.id,
+                        title = playlist.title,
+                        subtitle = context.resources.getQuantityString(
+                            R.plurals.song_count_plural,
+                            playlist.songs.size,
+                            playlist.songs.size,
+                        ),
+                        thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                }
+            }
+            PlaylistPickerSheet(
+                playlists = choices,
+                loading = false,
+                song = target,
+                startCreating = target == null,
+                offline = true,
+                onDismiss = dismiss,
+                onAdd = { picked ->
+                    target?.let { song ->
+                        val result = com.music.bitchord.data.spotify.LocalPlaylistStore.addSongs(
+                            picked.mapTo(HashSet()) { it.playlistId },
+                            listOf(song),
+                        )
+                        showQueueNotice(
+                            when {
+                                result.added > 1 -> context.resources.getQuantityString(
+                                    R.plurals.added_to_playlists_notice, result.added, result.added,
+                                )
+                                result.added == 1 -> context.getString(R.string.song_added_to_playlist)
+                                result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
+                                else -> context.getString(R.string.failed)
+                            },
+                        )
+                    }
+                },
+                onCreate = { title, _ ->
+                    val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
+                    com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(target))
                     if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
                 },
             )
