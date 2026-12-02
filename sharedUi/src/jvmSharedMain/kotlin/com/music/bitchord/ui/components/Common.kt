@@ -847,6 +847,7 @@ fun PullToRefresh(
  * Drawn white-on-colour in either theme, like Replay and the welcome — the
  * mesh is the card, and white type is what sits on colour.
  */
+@Suppress("UNREACHABLE_CODE")
 @Composable
 fun SignInBanner(
     onSignIn: () -> Unit,
@@ -858,6 +859,8 @@ fun SignInBanner(
      */
     motion: Boolean = true,
 ) {
+    // SpideyFy has no sign-in prompt: the banner is never drawn.
+    return
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.98f else 1f, spring(stiffness = 900f), label = "signInScale")
