@@ -129,6 +129,10 @@ fun BrowseActionsMenu(
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
+    /** Opens the gallery to pick a cover. Set only for playlists kept on this device. */
+    onChangeCover: (() -> Unit)? = null,
+    /** Drops a picked cover, back to the first track's art. Set only while one is picked. */
+    onRemoveCover: (() -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
      * under the same rule as [onRename], since YouTube refuses to rearrange a
@@ -269,6 +273,12 @@ fun BrowseActionsMenu(
                         renaming = true
                     }
                 }
+            }
+            onChangeCover?.let {
+                ActionRow(SfIcons.Draw, "Ganti gambar dari galeri", onClick = it)
+            }
+            onRemoveCover?.let {
+                ActionRow(SfIcons.Trash, "Hapus gambar", onClick = it)
             }
             onReorder?.let {
                 ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_songs), onClick = it)
