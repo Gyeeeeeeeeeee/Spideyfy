@@ -169,13 +169,7 @@ fun LibraryScreen(
                         onShowAll = { onShowAll(emptyPlaylists) },
                     )
                 }
-                item {
-                    MessageState(
-                        message = stringResource(Res.string.library_sign_in_description),
-                        actionLabel = stringResource(Res.string.sign_in),
-                        onAction = onSignIn,
-                    )
-                }
+                // SpideyFy has no sign-in: nothing is asked of the listener here.
                 return@LazyColumn
             }
             when (state) {

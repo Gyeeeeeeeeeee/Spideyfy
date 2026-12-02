@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -1602,9 +1605,54 @@ fun MoodGridPage(
     }
 }
 
+/**
+ * The Radio tab. Every mood and activity is a station tile, and a tap starts
+ * that station: the same queue a Mood for You card plays, which needs no
+ * account. (YouTube's own "Mixed for you" page, which the tab used to show,
+ * only exists for a signed-in account, so signed out it was an empty page.)
+ */
+@Composable
+fun RadioPage(
+    title: String?,
+    listState: LazyListState,
+    onClick: (TopPickMood, String) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            if (title != null) {
+                item(key = "title") {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 8.dp),
+                    )
+                }
+            }
+            items(TopPickMood.entries.chunked(grid.columns), key = { row -> row.first().name }) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER),
+                    horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
+                ) {
+                    row.forEach { mood -> MoodTile(mood, onClick, Modifier.weight(1f)) }
+                    repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
 /** A mood's square tile and its name under it, sized like a [ShelfCard]. */
 @Composable
-private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
+internal fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
     val title = stringResource(mood.titleRes())
     Column(modifier.clickable { onClick(mood, title) }) {
         Box(
