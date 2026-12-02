@@ -63,6 +63,74 @@ jobs:
         find app tv wearos -path '*/res/values*/strings.xml' -exec sed -i -E 's|(<string name="app_name"[^>]*>)[^<]*(</string>)|\1SpideyFy\2|' {} +
         grep -n 'applicationId = ' app/build.gradle.kts tv/build.gradle.kts wearos/build.gradle.kts
 
+    # Semua tulisan "BitChord" yang terlihat di app diganti "SpideyFy" saat build
+    # (teks di strings.xml semua bahasa + tulisan di kartu Replay & share lirik).
+    # Nama folder "Music/BitChord" sengaja tidak diubah karena itu lokasi file asli.
+    - name: Rename BitChord text to SpideyFy
+      run: |
+        find app tv wearos -path '*/res/values*/strings.xml' -exec sed -i -E '/name="saved_to_bitchord_folder"/! s/BitChord/SpideyFy/g' {} +
+        sed -i 's/text = "BitChord"/text = "SpideyFy"/' app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
+        sed -i 's/"BitChord"/"SpideyFy"/g' app/src/main/java/com/music/bitchord/ui/replay/ReplayPoster.kt
+        sed -i 's/const val BRAND = "BitChord"/const val BRAND = "SpideyFy"/' app/src/main/java/com/music/bitchord/ui/player/LyricsShareCard.kt
+        grep -rn "BitChord" app/src/main/res/values/strings.xml | head -5 || true
+
+    # Ganti ikon app jadi ikon SpideyFy. Cukup upload gambarnya ke root repo dengan nama spideyfy-icon.jpg
+    # (atau 1002568275.jpg). Kalau gambarnya tidak ada, langkah ini dilewati dan ikon bawaan dipakai.
+    - name: Apply SpideyFy icon
+      run: |
+        pip install --quiet pillow numpy
+        python3 - <<'PYEOF'
+        import os, sys
+        from PIL import Image
+        import numpy as np
+
+        SRC = next((f for f in ("spideyfy-icon.jpg", "spideyfy-icon.jpeg", "spideyfy-icon.png", "1002568275.jpg") if os.path.exists(f)), None)
+        if SRC is None:
+            print("Tidak ada spideyfy-icon.jpg di root repo, ikon bawaan dipakai.")
+            sys.exit(0)
+
+        RES = "app/src/main/res/"
+        img = Image.open(SRC).convert("RGB")
+        w, h = img.size
+        a = np.asarray(img).astype(np.float32)
+
+        # Warna latar: ambil dari bagian gelap tengah gambar
+        bg = np.median(a[int(h*0.30):int(h*0.34), int(w*0.46):int(w*0.54)].reshape(-1, 3), axis=0)
+        bg_hex = "#%02X%02X%02X" % tuple(int(v) for v in bg)
+
+        # Gambar utama = piksel yang berwarna kuat (merah/biru), sisanya transparan
+        sat = a.max(2) - a.min(2)
+        alpha = np.clip((sat - 18.0) / 90.0, 0.0, 1.0)
+        ys, xs = np.where(sat > 60)
+        x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+        glyph = max(x1 - x0, y1 - y0)
+
+        # Gambar harus muat di zona aman ikon adaptif (66dp dari 108dp): dibuat ~58dp
+        side = int(glyph * 108.0 / 58.0)
+        rgba = np.dstack([a, alpha * 255.0]).clip(0, 255).astype(np.uint8)
+        layer = Image.fromarray(rgba, "RGBA")
+        canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        canvas.paste(layer, (int(side/2 - cx), int(side/2 - cy)))
+        canvas = canvas.resize((432, 432), Image.LANCZOS)
+
+        # Ganti ikon latar depan (vektor lama dihapus supaya nama tidak bentrok)
+        os.makedirs(RES + "drawable-nodpi", exist_ok=True)
+        old = RES + "drawable/ic_launcher_foreground.xml"
+        if os.path.exists(old):
+            os.remove(old)
+        canvas.save(RES + "drawable-nodpi/ic_launcher_foreground.png")
+
+        with open(RES + "drawable/ic_launcher_background.xml", "w") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n'
+                    '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                    '    android:width="108dp" android:height="108dp"\n'
+                    '    android:viewportWidth="108" android:viewportHeight="108">\n'
+                    '    <path android:fillColor="%s" android:pathData="M0,0h108v108h-108z" />\n'
+                    '</vector>\n' % bg_hex)
+        print("Ikon SpideyFy terpasang. Warna latar:", bg_hex)
+        PYEOF
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
