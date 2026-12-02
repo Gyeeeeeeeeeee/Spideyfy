@@ -15,7 +15,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -430,6 +429,36 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 
 
 class MainActivity : AppCompatActivity() {
+    // Gallery picker for a playlist's cover. It lives here, on the Activity, so it
+    // survives the playlist menu closing while the system picker is up.
+    private var coverPickTarget: String? = null
+    private val coverPicker = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val id = coverPickTarget
+        coverPickTarget = null
+        if (uri != null && id != null) {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                val ok = com.music.bitchord.data.spotify.LocalPlaylistStore.setCover(applicationContext, id, uri) != null
+                if (!ok) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(applicationContext, "Gambar tidak bisa dipakai", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Opens the gallery to choose a cover for the on-device playlist [browseId]. */
+    fun pickPlaylistCover(browseId: String) {
+        coverPickTarget = browseId
+        coverPicker.launch(
+            androidx.activity.result.PickVisualMediaRequest(
+                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+            ),
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -1427,27 +1456,6 @@ private fun BitChordApp(
                 "Import gagal: kode backup SpideyFy tidak valid"
             }
             withContext(Dispatchers.Main) { showQueueNotice(message) }
-        }
-    }
-    // The gallery picker for a playlist's cover. The system photo picker needs no
-    // storage permission; which playlist it is for waits in coverPickTarget.
-    var coverPickTarget by remember { mutableStateOf<String?>(null) }
-    val coverPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? ->
-        val id = coverPickTarget
-        coverPickTarget = null
-        if (uri != null && id != null) {
-            scope.launch(Dispatchers.IO) {
-                val path = com.music.bitchord.data.spotify.LocalPlaylistStore.setCover(context, id, uri)
-                withContext(Dispatchers.Main) {
-                    if (path == null) {
-                        showQueueNotice("Gambar tidak bisa dipakai")
-                    } else {
-                        viewModel.rethumbDetail(id, "file://$path")
-                    }
-                }
-            }
         }
     }
     val spideyfyFilePicker = rememberLauncherForActivityResult(
@@ -5711,25 +5719,6 @@ private fun BitChordApp(
                         browseActions = null
                         com.music.bitchord.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
                         viewModel.retitleDetail(p.browseId, name.trim())
-                    }
-                },
-                onChangeCover = importEditable?.let { p ->
-                    {
-                        browseActions = null
-                        coverPickTarget = p.browseId
-                        coverPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    }
-                },
-                onRemoveCover = importEditable?.takeIf { it.coverPath != null }?.let { p ->
-                    {
-                        browseActions = null
-                        com.music.bitchord.data.spotify.LocalPlaylistStore.clearCover(p.browseId)
-                        viewModel.rethumbDetail(
-                            p.browseId,
-                            p.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
-                        )
                     }
                 },
                 onReorder = playlist?.let { p ->
