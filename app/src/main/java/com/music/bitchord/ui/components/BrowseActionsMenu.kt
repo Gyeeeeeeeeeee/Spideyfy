@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
@@ -129,10 +130,6 @@ fun BrowseActionsMenu(
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
-    /** Opens the gallery to pick a cover. Set only for playlists kept on this device. */
-    onChangeCover: (() -> Unit)? = null,
-    /** Drops a picked cover, back to the first track's art. Set only while one is picked. */
-    onRemoveCover: (() -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
      * under the same rule as [onRename], since YouTube refuses to rearrange a
@@ -157,6 +154,11 @@ fun BrowseActionsMenu(
     startRenaming: Boolean = false,
 ) {
     var renaming by remember { mutableStateOf(startRenaming) }
+    // A playlist kept on this device can take a cover from the gallery. Handled
+    // here (the host just shows the menu), the picker itself lives on MainActivity.
+    val localPlaylists by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val localCoverOwner = localPlaylists.firstOrNull { it.browseId == target.browseId }
+    val hostContext = LocalContext.current
     var confirmingDelete by remember { mutableStateOf(false) }
     var confirmingDeleteDownload by remember { mutableStateOf(false) }
 
@@ -274,11 +276,17 @@ fun BrowseActionsMenu(
                     }
                 }
             }
-            onChangeCover?.let {
-                ActionRow(SfIcons.Draw, "Ganti gambar dari galeri", onClick = it)
-            }
-            onRemoveCover?.let {
-                ActionRow(SfIcons.Trash, "Hapus gambar", onClick = it)
+            if (localCoverOwner != null) {
+                ActionRow(SfIcons.Draw, "Ganti gambar dari galeri") {
+                    var ctx = hostContext
+                    while (ctx is android.content.ContextWrapper && ctx !is com.music.bitchord.MainActivity) ctx = ctx.baseContext
+                    (ctx as? com.music.bitchord.MainActivity)?.pickPlaylistCover(localCoverOwner.browseId)
+                }
+                if (localCoverOwner.coverPath != null) {
+                    ActionRow(SfIcons.Trash, "Hapus gambar") {
+                        com.music.bitchord.data.spotify.LocalPlaylistStore.clearCover(localCoverOwner.browseId)
+                    }
+                }
             }
             onReorder?.let {
                 ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_songs), onClick = it)
