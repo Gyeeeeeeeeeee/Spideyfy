@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -68,6 +69,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -191,6 +193,7 @@ import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
+import com.music.bitchord.ui.screens.LibraryLink
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
@@ -1076,7 +1079,7 @@ private fun BitChordApp(
         ShelfItem(
             title = playlist.title,
             subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.size),
-            thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+            thumbnailUrl = playlist.coverUrl,
             videoId = null,
             browseId = playlist.browseId,
         )
@@ -1410,6 +1413,69 @@ private fun BitChordApp(
     }
 
     val scope = rememberCoroutineScope()
+
+    // Import of a backup code from the first SpideyFy app: its playlists are
+    // filed in the app's own store (LocalPlaylistStore), no account needed.
+    var showSpideyfyImport by remember { mutableStateOf(false) }
+    val runSpideyfyImport: (String) -> Unit = { raw ->
+        showSpideyfyImport = false
+        scope.launch(Dispatchers.IO) {
+            val message = try {
+                val r = com.music.bitchord.data.spotify.LocalPlaylistStore.importSpideyfyBackup(raw)
+                "Import selesai: ${r.created} playlist baru, ${r.merged} digabung, ${r.songs} lagu masuk"
+            } catch (e: Exception) {
+                "Import gagal: kode backup SpideyFy tidak valid"
+            }
+            withContext(Dispatchers.Main) { showQueueNotice(message) }
+        }
+    }
+    // The gallery picker for a playlist's cover. The system photo picker needs no
+    // storage permission; which playlist it is for waits in coverPickTarget.
+    var coverPickTarget by remember { mutableStateOf<String?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+        val id = coverPickTarget
+        coverPickTarget = null
+        if (uri != null && id != null) {
+            scope.launch(Dispatchers.IO) {
+                val path = com.music.bitchord.data.spotify.LocalPlaylistStore.setCover(context, id, uri)
+                withContext(Dispatchers.Main) {
+                    if (path == null) {
+                        showQueueNotice("Gambar tidak bisa dipakai")
+                    } else {
+                        viewModel.rethumbDetail(id, "file://$path")
+                    }
+                }
+            }
+        }
+    }
+    val spideyfyFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val raw = try {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                } catch (e: Exception) {
+                    null
+                }
+                withContext(Dispatchers.Main) {
+                    if (raw.isNullOrBlank()) showQueueNotice("File tidak bisa dibaca") else runSpideyfyImport(raw)
+                }
+            }
+        }
+    }
+    val spideyfyImportLink = LibraryLink(
+        item = ShelfItem(
+            title = "Import backup SpideyFy",
+            subtitle = "Pindahkan playlist dari SpideyFy lama",
+            thumbnailUrl = null,
+            videoId = null,
+            browseId = "action:import-spideyfy",
+        ),
+        icon = Icons.Rounded.Download,
+    )
 
     // Copies tracks to the WebDAV server, leaving the local files alone.
     // A clash suspends the batch on WebDavUploads.conflict until the dialog
@@ -2297,6 +2363,10 @@ private fun BitChordApp(
     // card opens the same way from either.
     val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
         item.browseId?.let { id ->
+            if (id == "action:import-spideyfy") {
+                showSpideyfyImport = true
+                return@let
+            }
             if (id == SPOTIFY_BROWSE_ID) {
                 navigator.push(AppRoute.Spotify)
                 return@let
@@ -3908,7 +3978,7 @@ private fun BitChordApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
-                                links = libraryLinks(),
+                                links = libraryLinks() + spideyfyImportLink,
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                             )
                         }
@@ -5353,7 +5423,7 @@ private fun BitChordApp(
                             playlist.songs.size,
                             playlist.songs.size,
                         ),
-                        thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                        thumbnailUrl = playlist.coverUrl,
                     )
                 }
             }
@@ -5386,6 +5456,40 @@ private fun BitChordApp(
                     val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
                     com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(target))
                     if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                },
+            )
+        }
+
+        if (showSpideyfyImport) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showSpideyfyImport = false },
+                title = { Text("Import backup SpideyFy") },
+                text = {
+                    Text(
+                        "Salin seluruh kode backup dari SpideyFy lama, lalu tekan \"Tempel dari clipboard\". " +
+                            "Kalau kodenya terlalu panjang, simpan jadi file teks (.txt) lalu pilih lewat \"Pilih file\". " +
+                            "Playlist dengan nama yang sama akan digabung, bukan dobel.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val raw = cm.primaryClip
+                            ?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)
+                            ?.coerceToText(context)
+                            ?.toString()
+                        if (raw.isNullOrBlank()) showQueueNotice("Clipboard kosong") else runSpideyfyImport(raw)
+                    }) { Text("Tempel dari clipboard") }
+                },
+                dismissButton = {
+                    androidx.compose.foundation.layout.Row {
+                        TextButton(onClick = {
+                            showSpideyfyImport = false
+                            spideyfyFilePicker.launch(arrayOf("*/*"))
+                        }) { Text("Pilih file") }
+                        TextButton(onClick = { showSpideyfyImport = false }) { Text("Batal") }
+                    }
                 },
             )
         }
@@ -5607,6 +5711,25 @@ private fun BitChordApp(
                         browseActions = null
                         com.music.bitchord.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
                         viewModel.retitleDetail(p.browseId, name.trim())
+                    }
+                },
+                onChangeCover = importEditable?.let { p ->
+                    {
+                        browseActions = null
+                        coverPickTarget = p.browseId
+                        coverPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    }
+                },
+                onRemoveCover = importEditable?.takeIf { it.coverPath != null }?.let { p ->
+                    {
+                        browseActions = null
+                        com.music.bitchord.data.spotify.LocalPlaylistStore.clearCover(p.browseId)
+                        viewModel.rethumbDetail(
+                            p.browseId,
+                            p.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                        )
                     }
                 },
                 onReorder = playlist?.let { p ->
