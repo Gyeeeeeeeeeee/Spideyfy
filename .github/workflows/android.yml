@@ -34,6 +34,16 @@ jobs:
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
         } > keystore.properties
 
+    # Ganti nama & ID paket jadi SpideyFy hanya saat build, tanpa mengubah file kode.
+    # Jadi "Sync fork" dari BitChord asli tidak akan bentrok. Bagian yang diganti: applicationId + nama app.
+    - name: Rename app to SpideyFy
+      run: |
+        sed -i 's/applicationId = "com\.music\.bitchord\.tv"/applicationId = "com.gyee.spideyfy.tv"/; s/applicationId = "com\.dev\.bitchord\.tv"/applicationId = "com.gyee.spideyfy.dev.tv"/' tv/build.gradle.kts
+        sed -i 's/applicationId = "com\.music\.bitchord"/applicationId = "com.gyee.spideyfy"/; s/applicationId = "com\.dev\.bitchord"/applicationId = "com.gyee.spideyfy.dev"/' app/build.gradle.kts wearos/build.gradle.kts
+        sed -i -E 's/(resValue\("string", "app_name", ")BitChord/\1SpideyFy/' app/build.gradle.kts tv/build.gradle.kts wearos/build.gradle.kts
+        find app tv wearos -path '*/res/values*/strings.xml' -exec sed -i -E 's|(<string name="app_name"[^>]*>)[^<]*(</string>)|\1SpideyFy\2|' {} +
+        grep -n 'applicationId = ' app/build.gradle.kts tv/build.gradle.kts wearos/build.gradle.kts
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
@@ -43,7 +53,7 @@ jobs:
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: bitchord-prod-release-signed
+        name: spideyfy-prod-release-signed
         path: app/build/outputs/apk/prod/release/*.apk
 
     # Built by the same assembleProdRelease, with the same key. The watch app
@@ -52,7 +62,7 @@ jobs:
     - name: Upload Wear OS APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: bitchord-wear-prod-release-signed
+        name: spideyfy-wear-prod-release-signed
         path: wearos/build/outputs/apk/prod/release/*.apk
 
     # The same assembleProdRelease builds the TV app too, with the same key, so
@@ -60,6 +70,6 @@ jobs:
     - name: Upload Android TV APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: bitchord-tv-prod-release-signed
+        name: spideyfy-tv-prod-release-signed
         path: tv/build/outputs/apk/prod/release/*.apk
         if-no-files-found: error
