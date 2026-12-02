@@ -21,17 +21,36 @@ jobs:
         cache: gradle
 
     - name: Setup Secrets (Keystore & local.properties)
+      env:
+        LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+        LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+        LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
-        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
-        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
+        {
+          echo "LASTFM_API_KEY=$LASTFM_API_KEY"
+          echo "LASTFM_SECRET=$LASTFM_SECRET"
+          echo "LISTEN_TOGETHER_SERVER=$LISTEN_TOGETHER_SERVER"
+        } > local.properties
 
-        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > bitchord-release.jks
+        # Buang spasi/enter/CR yang mungkin ikut ke secret, lalu decode
+        printf '%s' "$KEYSTORE_BASE64" | tr -d ' \n\r' | base64 -d > "$GITHUB_WORKSPACE/bitchord-release.jks"
+
+        # Cek keystore + password + alias SEKARANG, supaya kalau salah errornya jelas
+        keytool -list \
+          -keystore "$GITHUB_WORKSPACE/bitchord-release.jks" \
+          -storepass "$KEYSTORE_PASSWORD" \
+          -alias "$KEY_ALIAS" > /dev/null \
+          || { echo "::error::Keystore tidak terbaca. Cek secret KEYSTORE_BASE64, KEYSTORE_PASSWORD, dan KEY_ALIAS."; exit 1; }
+
         {
           echo "storeFile=bitchord-release.jks"
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+          echo "storePassword=$KEYSTORE_PASSWORD"
+          echo "keyAlias=$KEY_ALIAS"
+          echo "keyPassword=$KEY_PASSWORD"
         } > keystore.properties
 
     # Ganti nama & ID paket jadi SpideyFy hanya saat build, tanpa mengubah file kode.
