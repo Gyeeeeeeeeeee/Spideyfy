@@ -1498,4 +1498,28 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+
+    <!-- SpideyFy: Dynamic Island -->
+    <string name="island_header">Dynamic Island</string>
+    <string name="island_footer">A floating music pill appears when you leave the app. Needs the \"display over other apps\" permission.</string>
+    <string name="island_title">Dynamic Island</string>
+    <string name="island_subtitle">Floating music pill with a Spidey spider hanging from it. Tap to open the music card.</string>
+    <string name="island_permission">Allow display over other apps</string>
+    <string name="island_permission_subtitle">Required so the island can appear over other apps.</string>
+    <string name="island_lyrics">Lyrics in the island</string>
+    <string name="island_lyrics_subtitle">The line being sung shows in the small pill.</string>
+    <string name="island_theme_spidey">Spidey theme</string>
+    <string name="island_theme_subtitle">Red and blue Spider-Verse look. Turn off for the black theme.</string>
+    <string name="lock_lyrics">Lyrics on the lock screen</string>
+    <string name="lock_lyrics_subtitle">When the screen is locked, big lyrics and music controls show over the lock screen.</string>
+    <string name="lock_style_kinetic">Kinetic lyrics style</string>
+    <string name="lock_style_subtitle">Lyrics move and scale with the song. Turn off for the classic style.</string>
+
+    <string name="add_songs">Add songs</string>
+    <string name="add_songs_done">Done</string>
+    <string name="add_songs_hint">Search songs or artists</string>
+    <string name="add_songs_reco">Recommended for you</string>
+    <string name="add_songs_results">Search results</string>
+    <string name="add_songs_refresh">Refresh</string>
+    <string name="add_songs_empty">No results</string>
 </resources>

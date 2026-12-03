@@ -1590,4 +1590,28 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+
+    <!-- SpideyFy: Dynamic Island -->
+    <string name="island_header">Dynamic Island</string>
+    <string name="island_footer">Pil musik melayang muncul saat app ditinggal. Butuh izin \"tampil di atas aplikasi lain\".</string>
+    <string name="island_title">Dynamic Island</string>
+    <string name="island_subtitle">Pil musik melayang dengan laba-laba Spidey menggantung. Ketuk untuk membuka kartu musik.</string>
+    <string name="island_permission">Izinkan tampil di atas aplikasi lain</string>
+    <string name="island_permission_subtitle">Dibutuhkan supaya island bisa muncul di atas app lain.</string>
+    <string name="island_lyrics">Lirik di island</string>
+    <string name="island_lyrics_subtitle">Baris lirik yang sedang dinyanyikan tampil di pil kecil.</string>
+    <string name="island_theme_spidey">Tema Spidey</string>
+    <string name="island_theme_subtitle">Merah-biru ala Spider-Verse. Matikan untuk tema hitam.</string>
+    <string name="lock_lyrics">Lirik di layar kunci</string>
+    <string name="lock_lyrics_subtitle">Saat layar terkunci, lirik besar dan kontrol musik tampil di atas layar kunci.</string>
+    <string name="lock_style_kinetic">Gaya lirik kinetik</string>
+    <string name="lock_style_subtitle">Lirik bergerak dan membesar mengikuti lagu. Matikan untuk gaya klasik.</string>
+
+    <string name="add_songs">Tambahkan lagu</string>
+    <string name="add_songs_done">Selesai</string>
+    <string name="add_songs_hint">Cari lagu atau artis</string>
+    <string name="add_songs_reco">Rekomendasi untukmu</string>
+    <string name="add_songs_results">Hasil pencarian</string>
+    <string name="add_songs_refresh">Segarkan</string>
+    <string name="add_songs_empty">Tidak ada hasil</string>
 </resources>

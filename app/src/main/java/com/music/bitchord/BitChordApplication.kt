@@ -108,6 +108,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.
         Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
         migrateScriptOnlyAppLocale()
+        applyIndonesianAsDefaultLocale()
+        com.music.bitchord.island.IslandBridge.init(this)
         LyricsTranslation.cacheDir = cacheDir
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
@@ -359,6 +361,21 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     companion object {
         lateinit var authStore: AuthStore
             private set
+
+        /**
+         * SpideyFy: bahasa bawaan aplikasi adalah Indonesia.
+         *
+         * Hanya berlaku saat pengguna belum pernah memilih bahasa sendiri (daftar
+         * bahasa aplikasi masih kosong). Begitu pengguna memilih bahasa lain di
+         * Pengaturan, pilihan itu yang dipakai dan tidak ditimpa lagi.
+         */
+        private fun applyIndonesianAsDefaultLocale() {
+            if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+                AppCompatDelegate.setApplicationLocales(
+                    androidx.core.os.LocaleListCompat.forLanguageTags("id"),
+                )
+            }
+        }
 
         /**
          * One-time move from region-less script tags to regional ones.

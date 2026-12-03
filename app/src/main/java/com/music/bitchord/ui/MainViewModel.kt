@@ -640,8 +640,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val followLocalPlaylistCovers = viewModelScope.launch {
         com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect { lists ->
             _detailStack.value = _detailStack.value.map { page ->
-                val local = lists.firstOrNull { it.browseId == page.browseId }
-                if (local != null && local.coverUrl != page.thumbnailUrl) page.copy(thumbnailUrl = local.coverUrl) else page
+                val local = lists.firstOrNull { it.browseId == page.browseId } ?: return@map page
+                var next = page
+                if (local.coverUrl != next.thumbnailUrl) next = next.copy(thumbnailUrl = local.coverUrl)
+                // SpideyFy: lagu yang ditambahkan (dari sheet Tambahkan lagu atau dari menu lagu)
+                // langsung muncul di halaman playlist yang sedang terbuka.
+                val shown = (next.songs as? UiState.Success)?.data
+                val wasEmpty = next.songs is UiState.Error && local.songs.isNotEmpty()
+                if (wasEmpty || (shown != null && local.songs.isNotEmpty() &&
+                        shown.map { it.videoId } != local.songs.map { it.videoId })
+                ) {
+                    next = next.copy(songs = UiState.Success(local.songs))
+                }
+                if (next.suggestedSongs.isNotEmpty()) {
+                    val have = local.songs.mapTo(HashSet()) { it.videoId }
+                    val kept = next.suggestedSongs.filterNot { it.videoId in have }
+                    if (kept.size != next.suggestedSongs.size) next = next.copy(suggestedSongs = kept)
+                }
+                next
             }
         }
     }
@@ -1324,6 +1340,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val localSuggestionJobs = mutableMapOf<String, Job>()
+
+    /**
+     * SpideyFy: mengisi bagian "Disarankan" pada halaman playlist di perangkat,
+     * dengan lagu yang mengikuti selera isi playlist (artis yang ada di dalamnya).
+     */
+    fun loadLocalSuggestions(browseId: String) {
+        if (!browseId.startsWith("local:playlist:")) return
+        localSuggestionJobs[browseId]?.cancel()
+        localSuggestionJobs[browseId] = viewModelScope.launch {
+            val local = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId) ?: return@launch
+            val found = com.music.bitchord.data.spotify.LocalSuggestions.forTaste(
+                seeds = local.songs,
+                exclude = local.songs.mapTo(HashSet()) { it.videoId },
+                limit = 20,
+            )
+            _detailStack.value = _detailStack.value.map { page ->
+                if (page.browseId == browseId) page.copy(suggestedSongs = found) else page
+            }
+        }
+    }
+
     /**
      * Adds one of [DetailPage.suggestedSongs] to the playlist it was suggested
      * for: out of that section, and into the track list above it.
@@ -1342,6 +1380,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * it just can't offer to take it back out yet.
      */
     fun addSuggestedSong(browseId: String, song: Song) {
+        // SpideyFy: playlist di perangkat tidak butuh akun, lagu langsung masuk.
+        if (browseId.startsWith("local:playlist:")) {
+            com.music.bitchord.data.spotify.LocalPlaylistStore.addSongs(
+                listOf(browseId.removePrefix("local:playlist:")),
+                listOf(song),
+            )
+            return
+        }
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
         viewModelScope.launch {

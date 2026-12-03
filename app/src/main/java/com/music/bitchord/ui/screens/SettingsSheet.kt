@@ -1880,6 +1880,125 @@ fun SettingsScreen(
             }
         }
 
+        // SpideyFy: Dynamic Island + lirik di layar kunci.
+        if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
+            search,
+            header = stringResource(R.string.island_header),
+            footer = stringResource(R.string.island_footer),
+        ) {
+            val islandContext = LocalContext.current
+            com.music.bitchord.island.IslandSettings.init(islandContext)
+            val islandOn by com.music.bitchord.island.IslandSettings.enabled.collectAsStateWithLifecycle()
+            val islandLyrics by com.music.bitchord.island.IslandSettings.lyrics.collectAsStateWithLifecycle()
+            val islandTheme by com.music.bitchord.island.IslandSettings.theme.collectAsStateWithLifecycle()
+            val lockLyrics by com.music.bitchord.island.IslandSettings.lockLyrics.collectAsStateWithLifecycle()
+            val lockStyle by com.music.bitchord.island.IslandSettings.lockStyle.collectAsStateWithLifecycle()
+
+            val setIslandOn: (Boolean) -> Unit = { on ->
+                com.music.bitchord.island.IslandSettings.setEnabled(on)
+                if (on && !com.music.bitchord.island.IslandBridge.hasOverlayPermission(islandContext)) {
+                    com.music.bitchord.island.IslandBridge.requestOverlayPermission(islandContext)
+                }
+            }
+            val islandTitle = stringResource(R.string.island_title)
+            row(islandTitle, "island", "dynamic", "notch", "spider") {
+                SettingsRow(
+                    icon = SfIcons.Phone,
+                    title = islandTitle,
+                    subtitle = stringResource(R.string.island_subtitle),
+                    trailing = { IosSwitch(checked = islandOn, onCheckedChange = setIslandOn) },
+                    onClick = { setIslandOn(!islandOn) },
+                )
+            }
+            if (islandOn && !com.music.bitchord.island.IslandBridge.hasOverlayPermission(islandContext)) {
+                val permTitle = stringResource(R.string.island_permission)
+                row(permTitle, "island", "permission", "izin") {
+                    SettingsRow(
+                        icon = SfIcons.Key,
+                        title = permTitle,
+                        subtitle = stringResource(R.string.island_permission_subtitle),
+                        onClick = { com.music.bitchord.island.IslandBridge.requestOverlayPermission(islandContext) },
+                    )
+                }
+            }
+            if (islandOn) {
+                val pillLyricsTitle = stringResource(R.string.island_lyrics)
+                row(pillLyricsTitle, "island", "lyrics", "lirik") {
+                    SettingsRow(
+                        icon = SfIcons.Notes,
+                        title = pillLyricsTitle,
+                        subtitle = stringResource(R.string.island_lyrics_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = islandLyrics,
+                                onCheckedChange = com.music.bitchord.island.IslandSettings::setLyrics,
+                            )
+                        },
+                        onClick = { com.music.bitchord.island.IslandSettings.setLyrics(!islandLyrics) },
+                    )
+                }
+                val themeTitle = stringResource(R.string.island_theme_spidey)
+                row(themeTitle, "island", "theme", "tema") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = themeTitle,
+                        subtitle = stringResource(R.string.island_theme_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = islandTheme == "spidey",
+                                onCheckedChange = { on ->
+                                    com.music.bitchord.island.IslandSettings.setTheme(if (on) "spidey" else "dark")
+                                },
+                            )
+                        },
+                        onClick = {
+                            com.music.bitchord.island.IslandSettings.setTheme(
+                                if (islandTheme == "spidey") "dark" else "spidey",
+                            )
+                        },
+                    )
+                }
+                val lockTitle = stringResource(R.string.lock_lyrics)
+                row(lockTitle, "lock", "lyrics", "layar kunci", "lirik") {
+                    SettingsRow(
+                        icon = SfIcons.Lock,
+                        title = lockTitle,
+                        subtitle = stringResource(R.string.lock_lyrics_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = lockLyrics,
+                                onCheckedChange = com.music.bitchord.island.IslandSettings::setLockLyrics,
+                            )
+                        },
+                        onClick = { com.music.bitchord.island.IslandSettings.setLockLyrics(!lockLyrics) },
+                    )
+                }
+                if (lockLyrics) {
+                    val styleTitle = stringResource(R.string.lock_style_kinetic)
+                    row(styleTitle, "lock", "style", "gaya", "kinetic") {
+                        SettingsRow(
+                            icon = SfIcons.Animation,
+                            title = styleTitle,
+                            subtitle = stringResource(R.string.lock_style_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = lockStyle == "webtype",
+                                    onCheckedChange = { on ->
+                                        com.music.bitchord.island.IslandSettings.setLockStyle(if (on) "webtype" else "classic")
+                                    },
+                                )
+                            },
+                            onClick = {
+                                com.music.bitchord.island.IslandSettings.setLockStyle(
+                                    if (lockStyle == "webtype") "classic" else "webtype",
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
             val appLanguageTitle = stringResource(R.string.app_language)
             row(appLanguageTitle, "locale", "translate") {

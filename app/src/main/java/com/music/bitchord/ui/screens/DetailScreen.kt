@@ -323,6 +323,8 @@ fun DetailScreen(
      * wherever it is seen rather than only from its own page.
      */
     onSectionItemLongPress: ((ShelfItem) -> Unit)? = null,
+    /** SpideyFy: tombol "Tambahkan lagu" di playlist perangkat. Null menyembunyikannya. */
+    onAddSongs: (() -> Unit)? = null,
     /**
      * Whether the filter box is open under the header. Owned by the caller
      * because the control that opens it sits in the top bar, beside the sort
@@ -709,6 +711,11 @@ fun DetailScreen(
             }
             if (!isArtist) aboutItem()
 
+            if (onAddSongs != null) {
+                item(key = "add-songs") {
+                    com.music.bitchord.ui.components.AddSongsPill(onClick = onAddSongs)
+                }
+            }
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
                 is UiState.Error -> item { MessageState(state.message) }

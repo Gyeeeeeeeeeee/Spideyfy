@@ -735,6 +735,8 @@ private fun BitChordApp(
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
     var showAppLanguage by remember { mutableStateOf(false) }
+    // SpideyFy: playlist (browseId) yang sedang diisi lewat sheet Tambahkan lagu.
+    var addSongsTarget by remember { mutableStateOf<String?>(null) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
@@ -3526,7 +3528,19 @@ private fun BitChordApp(
                             }
                             // This page's songs being rearranged, drawn in place of its list.
                             val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }
+                            val isLocalPlaylistPage = page.browseId.startsWith("local:playlist:")
+                            if (isLocalPlaylistPage) {
+                                // Rekomendasi "Disarankan" untuk playlist di perangkat, begitu daftar lagunya siap.
+                                LaunchedEffect(page.browseId, page.songs is UiState.Success) {
+                                    viewModel.loadLocalSuggestions(page.browseId)
+                                }
+                            }
                             DetailScreen(
+                                onAddSongs = if (isLocalPlaylistPage) {
+                                    { addSongsTarget = page.browseId }
+                                } else {
+                                    null
+                                },
                                 page = page,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
@@ -6047,6 +6061,12 @@ private fun BitChordApp(
             )
         }
 
+        addSongsTarget?.let { target ->
+            com.music.bitchord.ui.components.AddSongsSheet(
+                playlistBrowseId = target,
+                onDismiss = { addSongsTarget = null },
+            )
+        }
         if (showAppLanguage) {
             BackHandler { showAppLanguage = false }
             AppLanguageDialog(

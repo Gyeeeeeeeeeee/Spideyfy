@@ -2021,6 +2021,8 @@ class PlaybackService : MediaLibraryService() {
             .setSessionExtras(transportSlotReservations())
             .build()
         refreshCustomLayouts()
+        // SpideyFy: Dynamic Island + lirik layar kunci ikut state pemutar.
+        com.music.bitchord.island.IslandBridge.attach(this, facade, scope)
 
         // Last, so a receiver that outlived the app is adopted by a service
         // whose queue is already restored.
@@ -8739,6 +8741,7 @@ class PlaybackService : MediaLibraryService() {
                 runCatching { rpc.closeRPC() }
             }
         }
+        com.music.bitchord.island.IslandBridge.detach()
         scope.cancel()
         QueueShuffle.isCrossfadeTransitioning = null
         crossfade?.release()
