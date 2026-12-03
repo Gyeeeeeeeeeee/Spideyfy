@@ -2,14 +2,16 @@ package com.music.bitchord.island;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** View kecil yang digambar sendiri (ikon kontrol, progress, maskot Spidey chibi, equalizer). */
+/** View kecil yang digambar sendiri (ikon kontrol, progress, equalizer, lapisan liquid glass). */
 public class IslandViews {
   public static final int PREV = 0;
   public static final int PLAY = 1;
@@ -165,74 +167,6 @@ public class IslandViews {
     }
   }
 
-  /** Maskot Spidey chibi (kepala merah, mata besar). */
-  public static class ChibiView extends View {
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-
-    public ChibiView(Context c) {
-      super(c);
-      line.setStyle(Paint.Style.STROKE);
-      line.setStrokeCap(Paint.Cap.ROUND);
-    }
-
-    @Override
-    protected void onDraw(Canvas canvas) {
-      float sc = Math.min(getWidth(), getHeight()) / 100f;
-      canvas.save();
-      canvas.translate((getWidth() - 100f * sc) / 2f, (getHeight() - 100f * sc) / 2f);
-      canvas.scale(sc, sc);
-
-      // kepala
-      fill.setStyle(Paint.Style.FILL);
-      fill.setColor(0xFFE62429);
-      canvas.drawCircle(50f, 52f, 44f, fill);
-      line.setColor(0xFF111118);
-      line.setStrokeWidth(4f);
-      canvas.drawCircle(50f, 52f, 44f, line);
-
-      // jaring di dahi
-      line.setColor(0x99111118);
-      line.setStrokeWidth(2.4f);
-      canvas.drawLine(50f, 9f, 50f, 34f, line);
-      canvas.drawLine(26f, 17f, 39f, 36f, line);
-      canvas.drawLine(74f, 17f, 61f, 36f, line);
-      rect.set(30f, 2f, 70f, 40f);
-      canvas.drawArc(rect, 200f, 140f, false, line);
-
-      // mata besar (miring)
-      fill.setColor(0xFFFFFFFF);
-      line.setColor(0xFF111118);
-      line.setStrokeWidth(4f);
-      canvas.save();
-      canvas.rotate(-14f, 33f, 58f);
-      rect.set(15f, 44f, 49f, 72f);
-      canvas.drawOval(rect, fill);
-      canvas.drawOval(rect, line);
-      canvas.restore();
-      canvas.save();
-      canvas.rotate(14f, 67f, 58f);
-      rect.set(51f, 44f, 85f, 72f);
-      canvas.drawOval(rect, fill);
-      canvas.drawOval(rect, line);
-      canvas.restore();
-
-      // pipi merah muda + senyum kecil
-      fill.setColor(0x66FF8FA3);
-      rect.set(16f, 72f, 28f, 80f);
-      canvas.drawOval(rect, fill);
-      rect.set(72f, 72f, 84f, 80f);
-      canvas.drawOval(rect, fill);
-      line.setColor(0xFF111118);
-      line.setStrokeWidth(3f);
-      rect.set(42f, 74f, 58f, 86f);
-      canvas.drawArc(rect, 20f, 140f, false, line);
-
-      canvas.restore();
-    }
-  }
-
   /** Equalizer mini (3 batang) yang bergoyang saat musik diputar. */
   public static class EqView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -275,86 +209,64 @@ public class IslandViews {
   }
 
   /**
-   * Laba-laba Spidey yang menggantung di benang dari pil island, bergoyang pelan.
-   * Bagian atas view = ujung benang (menempel di bawah pil).
+   * Lapisan "liquid glass" di atas latar pil: kilau cahaya di sisi atas dan tepi (rim) yang
+   * terang di pojok kiri-atas / kanan-bawah, seperti kaca tebal yang menangkap cahaya.
+   * Digambar mengikuti sudut bulat pil; dipasang di belakang isi supaya teks tetap tajam.
    */
-  public static class SpiderHangView extends View {
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path leg = new Path();
-    private final long seed = SystemClock.uptimeMillis();
+  public static class GlassView extends View {
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF();
+    private final Path clip = new Path();
+    private float radius = 0f;
+    private int lastW = -1;
+    private int lastH = -1;
 
-    public SpiderHangView(Context c) {
+    public GlassView(Context c) {
       super(c);
-      line.setStyle(Paint.Style.STROKE);
-      line.setStrokeCap(Paint.Cap.ROUND);
-      line.setStrokeJoin(Paint.Join.ROUND);
+      rim.setStyle(Paint.Style.STROKE);
+      rim.setStrokeWidth(c.getResources().getDisplayMetrics().density * 1.2f);
+    }
+
+    public void setRadius(float r) {
+      if (Math.abs(r - radius) < 0.5f) return;
+      radius = r;
+      invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-      float w = getWidth();
-      float h = getHeight();
+      int w = getWidth();
+      int h = getHeight();
       if (w <= 0 || h <= 0) return;
-      float t = (SystemClock.uptimeMillis() - seed) / 1000f;
-      // ayunan pelan + naik-turun tipis seperti menggantung di benang
-      float swing = (float) Math.sin(t * 1.9f) * 7f;
-      float bob = (float) Math.sin(t * 1.3f + 0.8f) * h * 0.035f;
-      float threadLen = h * 0.46f + bob;
-      float bodyR = Math.min(w * 0.22f, h * 0.15f);
-
-      canvas.save();
-      canvas.rotate(swing, w / 2f, 0f);
-
-      // benang
-      line.setColor(0xCCFFFFFF);
-      line.setStrokeWidth(Math.max(1.4f, w * 0.045f));
-      canvas.drawLine(w / 2f, 0f, w / 2f, threadLen, line);
-
-      float cx = w / 2f;
-      float cy = threadLen + bodyR * 1.15f;
-
-      // kaki (4 pasang), bergerak sedikit
-      float wig = (float) Math.sin(t * 5.2f) * 0.10f;
-      line.setColor(0xFF111118);
-      line.setStrokeWidth(Math.max(1.6f, w * 0.06f));
-      for (int side = -1; side <= 1; side += 2) {
-        for (int i = 0; i < 4; i++) {
-          float spread = (i - 1.5f) * 0.55f + wig * side;
-          float x0 = cx + side * bodyR * 0.55f;
-          float y0 = cy + spread * bodyR * 0.45f;
-          float kneeX = cx + side * bodyR * (1.55f + 0.1f * i);
-          float kneeY = cy + spread * bodyR * 1.05f - bodyR * 0.55f;
-          float footX = cx + side * bodyR * (2.05f + 0.08f * i);
-          float footY = cy + spread * bodyR * 1.55f + bodyR * 0.25f;
-          leg.reset();
-          leg.moveTo(x0, y0);
-          leg.lineTo(kneeX, kneeY);
-          leg.lineTo(footX, footY);
-          canvas.drawPath(leg, line);
-        }
+      float r = Math.min(radius, Math.min(w, h) / 2f);
+      if (w != lastW || h != lastH) {
+        lastW = w;
+        lastH = h;
+        // kilau: terang di atas, hilang sebelum tengah
+        sheen.setShader(new LinearGradient(0f, 0f, 0f, h * 0.62f,
+            new int[] { 0x4DFFFFFF, 0x14FFFFFF, 0x00FFFFFF }, new float[] { 0f, 0.45f, 1f },
+            Shader.TileMode.CLAMP));
+        // tepi: terang kiri-atas, redup di tengah, terang lagi kanan-bawah
+        rim.setShader(new LinearGradient(0f, 0f, w, h,
+            new int[] { 0xCCFFFFFF, 0x22FFFFFF, 0x10FFFFFF, 0x66FFFFFF },
+            new float[] { 0f, 0.38f, 0.62f, 1f }, Shader.TileMode.CLAMP));
+        // cahaya lembut dari bawah, memberi kesan tebal / cair
+        glow.setShader(new LinearGradient(0f, h, 0f, h * 0.55f,
+            new int[] { 0x26FFFFFF, 0x00FFFFFF }, null, Shader.TileMode.CLAMP));
       }
-
-      // badan: perut merah + kepala biru-gelap, ada garis tepi
-      fill.setStyle(Paint.Style.FILL);
-      fill.setColor(0xFFE62429);
-      canvas.drawCircle(cx, cy + bodyR * 0.55f, bodyR * 0.95f, fill);
-      fill.setColor(0xFF1F2A8F);
-      canvas.drawCircle(cx, cy - bodyR * 0.55f, bodyR * 0.7f, fill);
-      line.setColor(0xFF111118);
-      line.setStrokeWidth(Math.max(1.2f, w * 0.04f));
-      canvas.drawCircle(cx, cy + bodyR * 0.55f, bodyR * 0.95f, line);
-      canvas.drawCircle(cx, cy - bodyR * 0.55f, bodyR * 0.7f, line);
-
-      // tanda segitiga/jam pasir di perut + mata putih
-      fill.setColor(0xFF111118);
-      canvas.drawCircle(cx, cy + bodyR * 0.55f, bodyR * 0.28f, fill);
-      fill.setColor(0xFFFFFFFF);
-      canvas.drawCircle(cx - bodyR * 0.28f, cy - bodyR * 0.6f, bodyR * 0.2f, fill);
-      canvas.drawCircle(cx + bodyR * 0.28f, cy - bodyR * 0.6f, bodyR * 0.2f, fill);
-
+      rect.set(0f, 0f, w, h);
+      clip.reset();
+      clip.addRoundRect(rect, r, r, Path.Direction.CW);
+      canvas.save();
+      canvas.clipPath(clip);
+      canvas.drawRect(rect, sheen);
+      canvas.drawRect(rect, glow);
       canvas.restore();
-      postInvalidateOnAnimation();
+      float inset = rim.getStrokeWidth() / 2f;
+      rect.set(inset, inset, w - inset, h - inset);
+      canvas.drawRoundRect(rect, Math.max(0f, r - inset), Math.max(0f, r - inset), rim);
     }
   }
 }

@@ -1938,22 +1938,26 @@ fun SettingsScreen(
                     )
                 }
                 val themeTitle = stringResource(R.string.island_theme_spidey)
-                row(themeTitle, "island", "theme", "tema") {
+                val themeName = stringResource(
+                    when (islandTheme) {
+                        "spidey" -> R.string.island_theme_name_spidey
+                        "dark" -> R.string.island_theme_name_dark
+                        else -> R.string.island_theme_glass
+                    },
+                )
+                row(themeTitle, "island", "theme", "tema", "glass", "kaca", "spidey") {
                     SettingsRow(
                         icon = SfIcons.AutoAwesome,
                         title = themeTitle,
                         subtitle = stringResource(R.string.island_theme_subtitle),
-                        trailing = {
-                            IosSwitch(
-                                checked = islandTheme == "spidey",
-                                onCheckedChange = { on ->
-                                    com.music.bitchord.island.IslandSettings.setTheme(if (on) "spidey" else "dark")
-                                },
-                            )
-                        },
+                        trailing = { Text(themeName, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = {
                             com.music.bitchord.island.IslandSettings.setTheme(
-                                if (islandTheme == "spidey") "dark" else "spidey",
+                                when (islandTheme) {
+                                    "glass" -> "spidey"
+                                    "spidey" -> "dark"
+                                    else -> "glass"
+                                },
                             )
                         },
                     )

@@ -26,8 +26,8 @@ object IslandSettings {
     /** Lirik yang sedang dinyanyikan tampil di pil kecil. */
     val lyrics = MutableStateFlow(true)
 
-    /** "spidey" (merah-biru) atau "dark" (hitam). */
-    val theme = MutableStateFlow("spidey")
+    /** "glass" (Liquid Glass, bawaan), "spidey" (merah-biru) atau "dark" (hitam). */
+    val theme = MutableStateFlow("glass")
 
     /** Lirik + kontrol musik di atas layar kunci. */
     val lockLyrics = MutableStateFlow(false)
@@ -42,9 +42,15 @@ object IslandSettings {
         prefs = p
         enabled.value = p.getBoolean(K_ENABLED, false)
         lyrics.value = p.getBoolean(K_LYRICS, true)
-        theme.value = if (p.getString(K_THEME, "spidey") == "dark") "dark" else "spidey"
+        theme.value = normalizeTheme(p.getString(K_THEME, "glass"))
         lockLyrics.value = p.getBoolean(K_LOCK, false)
         lockStyle.value = if (p.getString(K_LOCK_STYLE, "classic") == "webtype") "webtype" else "classic"
+    }
+
+    private fun normalizeTheme(value: String?): String = when (value) {
+        "dark" -> "dark"
+        "spidey" -> "spidey"
+        else -> "glass"
     }
 
     fun setEnabled(value: Boolean) {
@@ -58,7 +64,7 @@ object IslandSettings {
     }
 
     fun setTheme(value: String) {
-        val v = if (value == "dark") "dark" else "spidey"
+        val v = normalizeTheme(value)
         theme.value = v
         prefs?.edit()?.putString(K_THEME, v)?.apply()
     }
