@@ -957,6 +957,7 @@
     <string name="export_failed">Export failed: %1$s</string>
     <string name="import_succeeded">Imported %1$s from v%2$s</string>
     <string name="import_failed">Import failed: %1$s</string>
+    <string name="import_playlists_restored">%1$d playlists restored</string>
     <string name="unknown_error">unknown error</string>
     <string name="no_listening_history">no listening history</string>
     <plurals name="listening_month_count">
@@ -1503,11 +1504,12 @@
     <string name="island_header">Dynamic Island</string>
     <string name="island_footer">A floating music pill appears when you leave the app. Needs the \"display over other apps\" permission.</string>
     <string name="island_title">Dynamic Island</string>
-    <string name="island_subtitle">Floating music pill. Slim when idle, widens to show lyrics, tap to open the music card.</string>
+    <string name="island_subtitle">Floating music pill. Slim when idle, tap to open the music card, and press the lyrics button there to widen it and show lyrics.</string>
     <string name="island_permission">Allow display over other apps</string>
     <string name="island_permission_subtitle">Required so the island can appear over other apps.</string>
+    <string name="island_no_lyrics">No synced lyrics for this song</string>
     <string name="island_lyrics">Lyrics in the island</string>
-    <string name="island_lyrics_subtitle">The line being sung shows in the small pill.</string>
+    <string name="island_lyrics_subtitle">Adds the lyrics button to the card. Lyrics only show after you press it.</string>
     <string name="island_theme_spidey">Island theme</string>
     <string name="island_theme_subtitle">Tap to switch: Liquid Glass, Spidey or Black.</string>
     <string name="island_theme_glass">Liquid Glass</string>

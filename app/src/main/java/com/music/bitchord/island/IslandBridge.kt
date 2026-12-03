@@ -199,6 +199,7 @@ object IslandBridge {
         ov.setTheme(IslandSettings.theme.value)
         ov.setLockStyle(IslandSettings.lockStyle.value)
         ov.setLockLyrics(on && IslandSettings.lockLyrics.value)
+        ov.setLyricsAllowed(IslandSettings.lyrics.value)
         ov.setEnabled(on)
         // Dinyalakan saat lagu sudah berjalan: ambil lirik sekarang kalau belum ada.
         if (on && songId != null && times.isEmpty() && lyricJob?.isActive != true) {

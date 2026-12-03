@@ -57,6 +57,8 @@ data class DeviceManifest(
     val months: Map<String, String> = emptyMap(),
     /** That device's settings, restored only by restoring as it. */
     val settings: Map<String, Backup.PrefValue> = emptyMap(),
+    /** That device's own playlists (no covers, to keep this small); null from older builds. */
+    val playlists: List<Backup.StoredPlaylist>? = null,
 ) {
     companion object {
         const val SCHEMA = 1
@@ -268,6 +270,7 @@ object ReplaySync {
                 versionName = BuildConfig.VERSION_NAME,
                 months = hashes,
                 settings = AppSettings.exportPrefs().mapNotNull { (k, v) -> Backup.PrefValue.of(v)?.let { k to it } }.toMap(),
+                playlists = com.music.bitchord.data.spotify.LocalPlaylistStore.snapshot(withCovers = false),
             )
             val written = DriveApi.put(
                 token = token,
@@ -383,6 +386,7 @@ object ReplaySync {
         ListeningStats.importAll(combined)
         AppSettings.importPrefs(manifest.settings.mapValues { it.value.decoded() })
         SearchHistory.reload()
+        val playlists = manifest.playlists?.let { com.music.bitchord.data.spotify.LocalPlaylistStore.restore(it) } ?: 0
 
         // What is in Drive for this partition is exactly what came down, so
         // the next sync uploads only what this phone adds to it.
@@ -401,6 +405,7 @@ object ReplaySync {
             settings = manifest.settings.size,
             from = manifest.versionName,
             at = manifest.updatedAt.toString(),
+            playlists = playlists,
         )
     }
 

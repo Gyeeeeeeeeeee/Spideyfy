@@ -142,7 +142,7 @@ public class IslandOverlay {
   private FrameLayout root;
   private GradientDrawable bg;
   private LinearLayout compact;
-  private LinearLayout expandedBox;
+  private FrameLayout expandedBox;
   private ImageView expandedCover;
   private TextView compactTitle;
   private TextView expTitle;
@@ -159,7 +159,7 @@ public class IslandOverlay {
   private LinearLayout expHeader;
   private TextView dateTv;
   private String lastDate = "";
-  private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, d MMM", Locale.getDefault());
+  private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE d MMM yyyy", Locale.getDefault());
   private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
   private IslandViews.GlassView glassView;
   private int compactWinH;
@@ -169,8 +169,14 @@ public class IslandOverlay {
   private IslandViews.IconView prevIv;
   private IslandViews.IconView playIv;
   private IslandViews.IconView nextIv;
-  private FrameLayout playWrap;
-  private GradientDrawable playBg;
+  private IslandViews.IconView lyricBtn;
+  private TextView timeTv;
+  private LinearLayout leftCol;
+  private LinearLayout rightCol;
+  private View lyricDivider;
+  private View tintView;
+  private GradientDrawable tintBg;
+  private int tintColor = 0;
   private WindowManager.LayoutParams params;
   private FrameLayout host;
   private boolean windowBig = false;
@@ -202,8 +208,18 @@ public class IslandOverlay {
   private boolean wide = false;
   private long emptySince = 0L;
   private ValueAnimator widthAnim;
-  private int expandedW;
+  // Kartu terbuka punya dua mode: MUSIK (sempit, tanpa lirik) dan LIRIK (melebar, lirik di kanan).
+  // Lirik HANYA muncul setelah tombol lirik ditekan; 'lyr' (0..1) = seberapa lebar mode lirik.
+  private int musicW;
+  private int lyricsW;
+  private int leftMusicW;
+  private int leftLyricsW;
+  private int rightW;
   private int expandedH;
+  private boolean lyricsOn = false;
+  private boolean lyricsAllowed = true;
+  private float lyr = 0f;
+  private ValueAnimator lyrAnim;
 
   private final Runnable tick = new Runnable() {
     @Override
@@ -211,7 +227,7 @@ public class IslandOverlay {
       if (root == null) return;
       updateProgress();
       updateClock();
-      if (lyricTimes != null) applyLyric();
+      applyLyric();
       ui.postDelayed(this, 400);
     }
   };
@@ -287,6 +303,23 @@ public class IslandOverlay {
         theme = "dark".equals(t) ? "dark" : ("spidey".equals(t) ? "spidey" : "glass");
         doRefresh();
         notifyObservers();
+      }
+    });
+  }
+
+  /** Pengaturan \"Lirik di island\": mati = tombol lirik disembunyikan dan mode lirik ditutup. */
+  public void setLyricsAllowed(final boolean v) {
+    ui.post(new Runnable() {
+      @Override
+      public void run() {
+        if (lyricsAllowed == v) return;
+        lyricsAllowed = v;
+        if (!v && lyricsOn) {
+          lyricsOn = false;
+          if (lyricBtn != null) lyricBtn.setActive(false);
+          animateLyrics(false);
+        }
+        doRefresh();
       }
     });
   }
@@ -527,6 +560,47 @@ public class IslandOverlay {
 
   private void applyCover() {
     if (expandedCover != null) expandedCover.setImageBitmap(cover);
+    applyTint();
+  }
+
+  /** Cahaya warna sampul di dasar kartu saat mode lirik (seperti notch referensi). */
+  private void applyTint() {
+    if (tintView == null || tintBg == null) return;
+    int c = 0;
+    if (cover != null) {
+      try {
+        Bitmap small = Bitmap.createScaledBitmap(cover, 16, 16, true);
+        long r = 0;
+        long g = 0;
+        long b = 0;
+        int n = 0;
+        for (int y = 0; y < 16; y++) {
+          for (int x = 0; x < 16; x++) {
+            int px = small.getPixel(x, y);
+            r += Color.red(px);
+            g += Color.green(px);
+            b += Color.blue(px);
+            n++;
+          }
+        }
+        if (n > 0) {
+          float[] hsv = new float[3];
+          Color.RGBToHSV((int) (r / n), (int) (g / n), (int) (b / n), hsv);
+          hsv[1] = Math.max(hsv[1], 0.55f);
+          hsv[2] = Math.max(0.6f, Math.min(hsv[2] + 0.15f, 0.95f));
+          c = Color.HSVToColor(hsv);
+        }
+      } catch (Exception e) {
+        c = 0;
+      }
+    }
+    tintColor = c;
+    if (c == 0 || "spidey".equals(theme)) {
+      tintView.setVisibility(View.GONE);
+      return;
+    }
+    tintBg.setColors(new int[] { c & 0x00FFFFFF, (0xB4 << 24) | (c & 0x00FFFFFF) });
+    tintView.setVisibility(View.VISIBLE);
   }
 
   // ---------------- lock screen ----------------
@@ -638,6 +712,8 @@ public class IslandOverlay {
     ui.removeCallbacks(tick);
     if (anim != null) anim.cancel();
     anim = null;
+    if (lyrAnim != null) lyrAnim.cancel();
+    lyrAnim = null;
     if (host != null && wm != null) {
       try {
         wm.removeView(host);
@@ -701,19 +777,40 @@ public class IslandOverlay {
     return iv;
   }
 
+  private TextView makeLyricLine(int sp, boolean bold, int color, int maxLines) {
+    TextView t = new TextView(ctx);
+    t.setTextSize(sp);
+    t.setTextColor(color);
+    t.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    t.setMaxLines(maxLines);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setIncludeFontPadding(false);
+    return t;
+  }
+
+  private View spacer() {
+    return new View(ctx);
+  }
+
   private void createView() {
     wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
     int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
-    smallW = dp(96);
-    wideW = Math.min(screenW - dp(96), dp(238));
+    smallW = dp(104);
+    wideW = Math.min(screenW - dp(96), dp(240));
     compactH = dp(32);
     wide = false;
     emptySince = 0L;
     cw = smallW;
     compactW = smallW + dp(16); // lebar jendela kompak: pil + sedikit ruang untuk pegas
     compactWinH = compactH + dp(4);
-    expandedW = Math.min(screenW - dp(28), dp(336));
+    lyricsW = Math.min(screenW - dp(12), dp(392));
+    musicW = Math.min(screenW - dp(64), dp(300));
+    leftMusicW = musicW - dp(28);
+    leftLyricsW = dp(180);
+    rightW = Math.max(dp(90), lyricsW - dp(28) - leftLyricsW - dp(22));
     expandedH = dp(150);
+    boolean lyrMode = lyricsOn && lyricsAllowed;
+    lyr = lyrMode ? 1f : 0f;
     prog = expanded ? 1f : 0f;
 
     root = new FrameLayout(ctx);
@@ -739,7 +836,17 @@ public class IslandOverlay {
     root.addView(glassView, new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-    // ---- pil kecil: laba-laba Spidey | lirik (hanya kalau ada) | equalizer ----
+    // cahaya warna sampul di dasar kartu; baru terlihat di mode lirik
+    tintBg = new GradientDrawable();
+    tintBg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+    tintBg.setColors(new int[] { 0x00000000, 0x00000000 });
+    tintView = new View(ctx);
+    tintView.setBackground(tintBg);
+    tintView.setAlpha(0f);
+    root.addView(tintView, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+    // ---- pil kecil: laba-laba Spidey | jam (atau lirik, kalau tombol lirik ditekan) | equalizer ----
     compact = new LinearLayout(ctx);
     compact.setOrientation(LinearLayout.HORIZONTAL);
     compact.setGravity(Gravity.CENTER_VERTICAL);
@@ -749,21 +856,21 @@ public class IslandOverlay {
     compactTitle = makeMarquee(11, true, Color.WHITE);
     compactTitle.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-    tlp.leftMargin = dp(8);
-    tlp.rightMargin = dp(8);
+    tlp.leftMargin = dp(6);
+    tlp.rightMargin = dp(6);
     compact.addView(compactTitle, tlp);
     eqCompact = new IslandViews.EqView(ctx, Color.WHITE);
     compact.addView(eqCompact, new LinearLayout.LayoutParams(dp(18), dp(18)));
     root.addView(compact, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, compactH));
 
-    // ---- kartu terbuka: kiri = sampul, judul, progress, tombol | kanan = 3 baris lirik ----
-    expandedBox = new LinearLayout(ctx);
-    expandedBox.setOrientation(LinearLayout.HORIZONTAL);
-    expandedBox.setGravity(Gravity.CENTER_VERTICAL);
-    expandedBox.setPadding(dp(14), dp(10), dp(14), dp(8));
+    // ---- kartu terbuka ----
+    // kiri: sampul + judul, progress, [tombol lirik] prev / play / next
+    // kanan (hanya mode lirik): baris sebelumnya (redup) / sekarang (tebal) / berikutnya (redup)
+    expandedBox = new FrameLayout(ctx);
+    expandedBox.setPadding(dp(14), dp(2), dp(14), dp(8));
 
-    LinearLayout left = new LinearLayout(ctx);
-    left.setOrientation(LinearLayout.VERTICAL);
+    leftCol = new LinearLayout(ctx);
+    leftCol.setOrientation(LinearLayout.VERTICAL);
 
     LinearLayout head = new LinearLayout(ctx);
     head.setOrientation(LinearLayout.HORIZONTAL);
@@ -775,11 +882,11 @@ public class IslandOverlay {
         openApp();
       }
     });
-    head.addView(expandedCover, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    head.addView(expandedCover, new LinearLayout.LayoutParams(dp(40), dp(40)));
     LinearLayout names = new LinearLayout(ctx);
     names.setOrientation(LinearLayout.VERTICAL);
     names.setGravity(Gravity.CENTER_VERTICAL);
-    expTitle = makeText(12, true, Color.WHITE);
+    expTitle = makeText(13, true, Color.WHITE);
     expArtist = makeText(10, false, Color.parseColor("#B0FFFFFF"));
     names.addView(expTitle);
     LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -787,10 +894,10 @@ public class IslandOverlay {
     alp.topMargin = dp(2);
     names.addView(expArtist, alp);
     LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-    nlp.leftMargin = dp(8);
+    nlp.leftMargin = dp(10);
     head.addView(names, nlp);
     eqExpanded = new IslandViews.EqView(ctx, Color.WHITE);
-    left.addView(head, new LinearLayout.LayoutParams(
+    leftCol.addView(head, new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
     LinearLayout prow = new LinearLayout(ctx);
@@ -816,74 +923,83 @@ public class IslandOverlay {
     LinearLayout.LayoutParams prlp = new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     prlp.topMargin = dp(4);
-    left.addView(prow, prlp);
+    leftCol.addView(prow, prlp);
 
+    // baris kontrol: tombol lirik di kiri, prev / play-pause / next di tengah (ikon polos, seperti di notch)
+    FrameLayout ctrlRow = new FrameLayout(ctx);
     LinearLayout controls = new LinearLayout(ctx);
     controls.setOrientation(LinearLayout.HORIZONTAL);
     controls.setGravity(Gravity.CENTER);
     prevIv = new IslandViews.IconView(ctx, IslandViews.PREV, Color.WHITE);
     nextIv = new IslandViews.IconView(ctx, IslandViews.NEXT, Color.WHITE);
-    playWrap = new FrameLayout(ctx);
-    playBg = new GradientDrawable();
-    playBg.setShape(GradientDrawable.OVAL);
-    playBg.setColor(Color.WHITE);
-    playWrap.setBackground(playBg);
-    playIv = new IslandViews.IconView(ctx, IslandViews.PAUSE, Color.BLACK);
-    playWrap.addView(playIv, new FrameLayout.LayoutParams(
-        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    playIv = new IslandViews.IconView(ctx, IslandViews.PAUSE, Color.WHITE);
     prevIv.setOnClickListener(actionClick("prev"));
     nextIv.setOnClickListener(actionClick("next"));
-    playWrap.setOnClickListener(actionClick("toggle"));
+    playIv.setOnClickListener(actionClick("toggle"));
     controls.addView(prevIv, new LinearLayout.LayoutParams(dp(40), dp(30)));
-    LinearLayout.LayoutParams pwlp = new LinearLayout.LayoutParams(dp(30), dp(30));
-    pwlp.leftMargin = dp(8);
-    pwlp.rightMargin = dp(8);
-    controls.addView(playWrap, pwlp);
+    controls.addView(playIv, new LinearLayout.LayoutParams(dp(40), dp(30)));
     controls.addView(nextIv, new LinearLayout.LayoutParams(dp(40), dp(30)));
+    ctrlRow.addView(controls, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT, dp(30), Gravity.CENTER));
+    lyricBtn = new IslandViews.IconView(ctx, IslandViews.LYRICS, Color.WHITE);
+    lyricBtn.setActive(lyricsOn);
+    lyricBtn.setOnClickListener(new View.OnClickListener() {
+      @Override
+      public void onClick(View v) {
+        toggleLyrics();
+      }
+    });
+    ctrlRow.addView(lyricBtn, new FrameLayout.LayoutParams(dp(36), dp(30), Gravity.START | Gravity.CENTER_VERTICAL));
     LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
     clp2.topMargin = dp(2);
-    left.addView(controls, clp2);
-    expandedBox.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f));
+    leftCol.addView(ctrlRow, clp2);
+    expandedBox.addView(leftCol, new FrameLayout.LayoutParams(
+        lyrMode ? leftLyricsW : leftMusicW, FrameLayout.LayoutParams.WRAP_CONTENT,
+        Gravity.START | Gravity.CENTER_VERTICAL));
 
-    // garis pemisah
-    View divider = new View(ctx);
-    divider.setBackgroundColor(Color.parseColor("#26FFFFFF"));
-    LinearLayout.LayoutParams dvlp = new LinearLayout.LayoutParams(dp(1), dp(72));
-    dvlp.leftMargin = dp(10);
-    dvlp.rightMargin = dp(10);
-    expandedBox.addView(divider, dvlp);
+    // garis pemisah (mode lirik)
+    lyricDivider = new View(ctx);
+    lyricDivider.setBackgroundColor(Color.parseColor("#26FFFFFF"));
+    FrameLayout.LayoutParams dvlp = new FrameLayout.LayoutParams(dp(1), dp(76),
+        Gravity.END | Gravity.CENTER_VERTICAL);
+    dvlp.rightMargin = rightW + dp(11);
+    expandedBox.addView(lyricDivider, dvlp);
 
-    // kolom kanan: baris sebelumnya (redup) / baris sekarang (tebal) / baris berikutnya (redup)
-    LinearLayout right = new LinearLayout(ctx);
-    right.setOrientation(LinearLayout.VERTICAL);
-    right.setGravity(Gravity.CENTER_VERTICAL);
-    lyricPrev = makeText(11, true, Color.parseColor("#66FFFFFF"));
-    lyricTv = makeMarquee(12, true, Color.WHITE);
-    lyricNext = makeText(11, true, Color.parseColor("#66FFFFFF"));
-    right.addView(lyricPrev, new LinearLayout.LayoutParams(
+    // kolom kanan: lirik (mode lirik)
+    rightCol = new LinearLayout(ctx);
+    rightCol.setOrientation(LinearLayout.VERTICAL);
+    rightCol.setGravity(Gravity.CENTER_VERTICAL);
+    lyricPrev = makeLyricLine(10, true, Color.parseColor("#66FFFFFF"), 1);
+    lyricTv = makeLyricLine(13, true, Color.WHITE, 2);
+    lyricNext = makeLyricLine(10, true, Color.parseColor("#66FFFFFF"), 1);
+    rightCol.addView(lyricPrev, new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     LinearLayout.LayoutParams curlp = new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     curlp.topMargin = dp(6);
     curlp.bottomMargin = dp(6);
-    right.addView(lyricTv, curlp);
-    right.addView(lyricNext, new LinearLayout.LayoutParams(
+    rightCol.addView(lyricTv, curlp);
+    rightCol.addView(lyricNext, new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-    expandedBox.addView(right, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    expandedBox.addView(rightCol, new FrameLayout.LayoutParams(
+        rightW, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
 
-    // baris atas kartu: laba-laba | tanggal & jam | equalizer (seperti notch di video)
+    // baris atas kartu: laba-laba | tanggal + jam | equalizer (seperti notch di video)
     expHeader = new LinearLayout(ctx);
     expHeader.setOrientation(LinearLayout.HORIZONTAL);
     expHeader.setGravity(Gravity.CENTER_VERTICAL);
     spiderExpanded = makeSpider(dp(13), dp(16));
     expHeader.addView(spiderExpanded, new LinearLayout.LayoutParams(dp(13), dp(16)));
-    dateTv = makeText(10, true, Color.parseColor("#E6FFFFFF"));
-    LinearLayout.LayoutParams dtlp = new LinearLayout.LayoutParams(
+    expHeader.addView(spacer(), new LinearLayout.LayoutParams(0, 1, 1f));
+    dateTv = makeText(10, false, Color.parseColor("#E6FFFFFF"));
+    expHeader.addView(dateTv);
+    timeTv = makeText(10, true, Color.WHITE);
+    LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-    dtlp.leftMargin = dp(8);
-    expHeader.addView(dateTv, dtlp);
-    expHeader.addView(new View(ctx), new LinearLayout.LayoutParams(0, 1, 1f));
+    ttlp.leftMargin = dp(6);
+    expHeader.addView(timeTv, ttlp);
+    expHeader.addView(spacer(), new LinearLayout.LayoutParams(0, 1, 1f));
     expHeader.addView(eqExpanded, new LinearLayout.LayoutParams(dp(16), dp(14)));
     FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, dp(22));
@@ -897,7 +1013,7 @@ public class IslandOverlay {
     elp.topMargin = dp(26);
     root.addView(expandedBox, elp);
 
-    // tombol sembunyikan island (muncul di kartu yang dibuka, pojok kanan bawah)
+    // tombol sembunyikan island (muncul di kartu yang dibuka, pojok kanan atas)
     closeBtn = new TextView(ctx);
     closeBtn.setText("\u00D7");
     closeBtn.setTextColor(Color.WHITE);
@@ -940,7 +1056,7 @@ public class IslandOverlay {
     host = new FrameLayout(ctx);
     host.setClipChildren(false);
     host.addView(root, new FrameLayout.LayoutParams(Math.round(cw), compactH, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-    expandedWinW = expandedW + dp(24);
+    expandedWinW = (lyrMode ? lyricsW : musicW) + dp(24);
     expandedWinH = expandedH + dp(24);
     windowBig = expanded;
     if (windowBig) {
@@ -1005,7 +1121,8 @@ public class IslandOverlay {
     if (root == null || params == null) return;
     float p = prog;
     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) root.getLayoutParams();
-    int nw = Math.round(cw + (expandedW - cw) * p);
+    int ew = Math.round(musicW + (lyricsW - musicW) * lyr); // lebar kartu terbuka (mode musik -> lirik)
+    int nw = Math.round(cw + (ew - cw) * p);
     int nh = Math.round(compactH + (expandedH - compactH) * p);
     if (lp != null && (lp.width != nw || lp.height != nh)) {
       lp.width = nw;
@@ -1020,6 +1137,24 @@ public class IslandOverlay {
     compact.setVisibility(ca > 0.01f ? View.VISIBLE : View.INVISIBLE);
     expandedBox.setAlpha(ea);
     expandedBox.setVisibility(ea > 0.01f ? View.VISIBLE : View.INVISIBLE);
+    if (leftCol != null) {
+      int lw = Math.round(leftMusicW + (leftLyricsW - leftMusicW) * lyr);
+      FrameLayout.LayoutParams llp = (FrameLayout.LayoutParams) leftCol.getLayoutParams();
+      if (llp != null && llp.width != lw) {
+        llp.width = lw;
+        leftCol.setLayoutParams(llp);
+      }
+    }
+    float la = clamp01((lyr - 0.25f) / 0.6f);
+    if (rightCol != null) {
+      rightCol.setAlpha(la);
+      rightCol.setVisibility(la > 0.01f ? View.VISIBLE : View.INVISIBLE);
+    }
+    if (lyricDivider != null) {
+      lyricDivider.setAlpha(la);
+      lyricDivider.setVisibility(la > 0.01f ? View.VISIBLE : View.INVISIBLE);
+    }
+    if (tintView != null) tintView.setAlpha(clamp01(lyr) * clamp01(p));
     if (expHeader != null) {
       expHeader.setAlpha(ea);
       expHeader.setVisibility(ea > 0.01f ? View.VISIBLE : View.INVISIBLE);
@@ -1030,6 +1165,66 @@ public class IslandOverlay {
     }
     if (glassView != null) glassView.setRadius(radiusPx);
     root.invalidateOutline();
+  }
+
+  /** Tombol lirik ditekan: buka / tutup mode lirik (kartu melebar, pil kecil ikut menampilkan lirik). */
+  private void toggleLyrics() {
+    if (!lyricsAllowed) return;
+    lyricsOn = !lyricsOn;
+    if (lyricBtn != null) lyricBtn.setActive(lyricsOn);
+    animateLyrics(lyricsOn);
+    applyLyric();
+  }
+
+  private void animateLyrics(final boolean on) {
+    if (root == null) {
+      lyr = on ? 1f : 0f;
+      return;
+    }
+    if (lyrAnim != null) lyrAnim.cancel();
+    if (on) setBigWindowW(lyricsW + dp(24)); // jendela dilebarkan dulu, baru kartunya
+    final float from = lyr;
+    final float to = on ? 1f : 0f;
+    final boolean[] cancelled = new boolean[] { false };
+    ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+    va.setDuration(on ? 520 : 400);
+    va.setInterpolator(SPRING);
+    va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+      @Override
+      public void onAnimationUpdate(ValueAnimator a) {
+        float v = ((Float) a.getAnimatedValue()).floatValue();
+        lyr = from + (to - from) * v;
+        applyProgress();
+      }
+    });
+    va.addListener(new AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationCancel(Animator a) {
+        cancelled[0] = true;
+      }
+
+      @Override
+      public void onAnimationEnd(Animator a) {
+        if (cancelled[0]) return;
+        lyr = to;
+        applyProgress();
+        if (!lyricsOn) setBigWindowW(musicW + dp(24)); // sempitkan jendela setelah animasi selesai
+      }
+    });
+    lyrAnim = va;
+    va.start();
+  }
+
+  /** Lebar jendela saat kartu terbuka. Hanya menyentuh jendela kalau sedang dalam keadaan terbuka. */
+  private void setBigWindowW(int w) {
+    expandedWinW = w;
+    if (host == null || params == null || !windowBig || params.width == w) return;
+    params.width = w;
+    try {
+      wm.updateViewLayout(host, params);
+    } catch (Exception e) {
+      // abaikan
+    }
   }
 
   /**
@@ -1125,19 +1320,22 @@ public class IslandOverlay {
     remainTv.setTextColor(soft);
     dateTv.setTextColor(soft);
     progressView.setColors(Color.parseColor(spidey ? "#55FFFFFF" : (glass ? "#44FFFFFF" : "#33FFFFFF")), Color.WHITE);
-    playBg.setColor(glass ? Color.parseColor("#F2FFFFFF") : Color.WHITE);
-    playIv.setColor(spidey ? 0xFFE62429 : Color.BLACK);
+    timeTv.setTextColor(Color.WHITE);
+    applyTint();
     root.invalidate();
   }
 
   /** Jam & tanggal di baris atas kartu terbuka. */
   private void updateClock() {
-    if (dateTv == null || prog < 0.3f) return;
+    if (dateTv == null || timeTv == null || prog < 0.3f) return;
     Date now = new Date();
-    String t = dateFmt.format(now) + "   " + timeFmt.format(now);
-    if (!t.equals(lastDate)) {
-      lastDate = t;
-      dateTv.setText(t);
+    String d = dateFmt.format(now);
+    String t = timeFmt.format(now);
+    String key = d + "|" + t;
+    if (!key.equals(lastDate)) {
+      lastDate = key;
+      dateTv.setText(d);
+      timeTv.setText(t);
     }
   }
 
@@ -1161,9 +1359,10 @@ public class IslandOverlay {
     long span = lineMs > 0 ? (long) lineMs : estSpanMs;
     if (compactTitle instanceof Marquee) ((Marquee) compactTitle).setSpanMs(span);
     if (lyricTv instanceof Marquee) ((Marquee) lyricTv).setSpanMs(span);
-    // Pil kompak: kecil (hanya laba-laba + equalizer) saat diam; melebar dan menampilkan lirik
-    // hanya kalau "Lirik di island" menyala dan ada baris yang sedang dinyanyikan.
-    boolean pillLyrics = lyricTimes != null;
+    // Pil kompak: kecil (laba-laba + jam + equalizer) saat diam. Lirik TIDAK tampil sendiri:
+    // baru setelah tombol lirik ditekan, pil melebar dan menampilkan baris yang sedang dinyanyikan.
+    boolean pillOn = lyricsOn && lyricsAllowed;
+    boolean pillLyrics = pillOn && lyricTimes != null;
     String pillText = pillLyrics ? nativeLyric() : null;
     if (pillText == null) pillText = "";
     if (pillLyrics && pillText.length() > 0) {
@@ -1177,10 +1376,19 @@ public class IslandOverlay {
         // tahan dulu tampilan lebar
       } else {
         setWide(false);
-        swapText(compactTitle, "");
+        swapText(compactTitle, timeFmt.format(new Date()));
       }
     }
-    swapText(lyricTv, lyric.length() > 0 ? lyric : "\u266A");
+    // Kolom lirik di kartu (mode lirik)
+    String cur;
+    if (lyric.length() > 0) {
+      cur = lyric;
+    } else if (lyricTimes == null) {
+      cur = ctx.getString(R.string.island_no_lyrics);
+    } else {
+      cur = "\u266A";
+    }
+    swapText(lyricTv, cur);
     String prevL = lyricNeighbor(-1);
     String nextL = lyricNeighbor(1);
     if (prevL == null) {
@@ -1197,6 +1405,10 @@ public class IslandOverlay {
     expArtist.setText(artist);
     applyLyric();
     playIv.setType(playing ? IslandViews.PAUSE : IslandViews.PLAY);
+    if (lyricBtn != null) {
+      lyricBtn.setVisibility(lyricsAllowed ? View.VISIBLE : View.INVISIBLE);
+      lyricBtn.setActive(lyricsOn && lyricsAllowed);
+    }
     eqCompact.setRunning(playing);
     eqExpanded.setRunning(playing);
     updateProgress();

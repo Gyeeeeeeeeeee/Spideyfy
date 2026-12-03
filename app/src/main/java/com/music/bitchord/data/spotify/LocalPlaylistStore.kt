@@ -7,7 +7,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Base64
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.stats.Backup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -281,6 +283,86 @@ object LocalPlaylistStore {
         _playlists.value = updated
         persist(updated)
     }
+
+    // ---- Backup -------------------------------------------------------------
+
+    /**
+     * Every playlist, in the shape a backup keeps. With [withCovers] the picked
+     * cover goes along as base64, so it comes back on a phone that has never had
+     * the file; the Drive copy leaves them out to stay small.
+     */
+    fun snapshot(withCovers: Boolean): List<Backup.StoredPlaylist> =
+        _playlists.value.map { p ->
+            Backup.StoredPlaylist(
+                id = p.id,
+                title = p.title,
+                songs = p.songs.map { s ->
+                    Backup.StoredSong(
+                        videoId = s.videoId,
+                        title = s.title,
+                        artist = s.artist,
+                        thumbnailUrl = s.thumbnailUrl,
+                        durationText = s.durationText,
+                        artistId = s.artistId,
+                        albumId = s.albumId,
+                        albumName = s.albumName,
+                        isVideo = s.isVideo,
+                    )
+                },
+                cover = if (withCovers) {
+                    p.coverPath?.let { path ->
+                        runCatching { Base64.encodeToString(File(path).readBytes(), Base64.NO_WRAP) }.getOrNull()
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
+    /**
+     * Puts [backed] back. Merged by id rather than swapped in: a playlist in the
+     * backup replaces the one with the same id, and playlists made since stay.
+     * Returns how many playlists came back.
+     */
+    @Synchronized
+    fun restore(backed: List<Backup.StoredPlaylist>): Int {
+        if (!this::prefs.isInitialized || backed.isEmpty()) return 0
+        val incoming = backed.filter { it.id.isNotBlank() }.map { b ->
+            val old = _playlists.value.firstOrNull { it.id == b.id }
+            val cover = b.cover?.let { writeCover(b.id, it) } ?: old?.coverPath
+            LocalPlaylist(
+                id = b.id,
+                title = b.title,
+                songs = b.songs.filter { it.videoId.isNotBlank() }.map { s ->
+                    Song(
+                        videoId = s.videoId,
+                        title = s.title,
+                        artist = s.artist,
+                        thumbnailUrl = s.thumbnailUrl?.takeIf { it.isNotBlank() },
+                        durationText = s.durationText?.takeIf { it.isNotBlank() },
+                        artistId = s.artistId?.takeIf { it.isNotBlank() },
+                        albumId = s.albumId?.takeIf { it.isNotBlank() },
+                        albumName = s.albumName?.takeIf { it.isNotBlank() },
+                        isVideo = s.isVideo,
+                    )
+                },
+                coverPath = cover,
+            )
+        }
+        val ids = incoming.mapTo(HashSet()) { it.id }
+        val updated = incoming + _playlists.value.filterNot { it.id in ids }
+        _playlists.value = updated
+        persist(updated)
+        return incoming.size
+    }
+
+    private fun writeCover(id: String, base64: String): String? = runCatching {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        coverDir.mkdirs()
+        val file = File(coverDir, "cover_${id}_${System.currentTimeMillis()}.jpg")
+        file.writeBytes(bytes)
+        file.absolutePath
+    }.getOrNull()
 
     private const val COVER_MAX_PX = 1024
 

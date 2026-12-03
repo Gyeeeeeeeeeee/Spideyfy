@@ -657,6 +657,7 @@
     <string name="export_failed">Ekspor gagal: %1$s</string>
     <string name="import_succeeded">Berhasil mengimpor %1$s dari v%2$s</string>
     <string name="import_failed">Impor gagal: %1$s</string>
+    <string name="import_playlists_restored">%1$d playlist dipulihkan</string>
     <string name="unknown_error">kesalahan tidak diketahui</string>
     <string name="no_listening_history">tidak ada riwayat mendengarkan</string>
     <plurals name="listening_month_count">
@@ -1595,11 +1596,12 @@
     <string name="island_header">Dynamic Island</string>
     <string name="island_footer">Pil musik melayang muncul saat app ditinggal. Butuh izin \"tampil di atas aplikasi lain\".</string>
     <string name="island_title">Dynamic Island</string>
-    <string name="island_subtitle">Pil musik melayang. Kecil saat diam, melebar saat ada lirik, ketuk untuk membuka kartu musik.</string>
+    <string name="island_subtitle">Pil musik melayang. Kecil saat diam, ketuk untuk membuka kartu musik, lalu tekan tombol lirik supaya melebar dan menampilkan lirik.</string>
     <string name="island_permission">Izinkan tampil di atas aplikasi lain</string>
     <string name="island_permission_subtitle">Dibutuhkan supaya island bisa muncul di atas app lain.</string>
+    <string name="island_no_lyrics">Lirik belum tersedia untuk lagu ini</string>
     <string name="island_lyrics">Lirik di island</string>
-    <string name="island_lyrics_subtitle">Baris lirik yang sedang dinyanyikan tampil di pil kecil.</string>
+    <string name="island_lyrics_subtitle">Menambah tombol lirik di kartu. Lirik baru muncul setelah tombol itu ditekan.</string>
     <string name="island_theme_spidey">Tema island</string>
     <string name="island_theme_subtitle">Ketuk untuk ganti: Liquid Glass, Spidey, atau Hitam.</string>
     <string name="island_theme_glass">Liquid Glass</string>

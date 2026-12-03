@@ -17,6 +17,8 @@ public class IslandViews {
   public static final int PLAY = 1;
   public static final int PAUSE = 2;
   public static final int NEXT = 3;
+  /** Gelembung bicara berisi tanda kutip: tombol lirik (seperti di notch referensi). */
+  public static final int LYRICS = 4;
 
   /** Ikon prev / play / pause / next. */
   public static class IconView extends View {
@@ -24,10 +26,13 @@ public class IslandViews {
     private final RectF rect = new RectF();
     private final Path path = new Path();
     private int type;
+    private boolean active = false;
+    private int color;
 
     public IconView(Context c, int type, int color) {
       super(c);
       this.type = type;
+      this.color = color;
       paint.setColor(color);
       paint.setStyle(Paint.Style.FILL_AND_STROKE);
       paint.setStrokeJoin(Paint.Join.ROUND);
@@ -42,8 +47,51 @@ public class IslandViews {
     }
 
     public void setColor(int color) {
+      this.color = color;
       paint.setColor(color);
       invalidate();
+    }
+
+    /** Untuk tombol lirik: menyala (gelembung terisi) saat mode lirik aktif. */
+    public void setActive(boolean a) {
+      if (a != active) {
+        active = a;
+        invalidate();
+      }
+    }
+
+    private void drawLyrics(Canvas canvas, float s, float cx, float cy) {
+      float stroke = Math.max(1.4f, s * 0.26f);
+      paint.setStrokeWidth(stroke);
+      paint.setColor(color);
+      rect.set(cx - s * 1.25f, cy - s * 1.0f, cx + s * 1.25f, cy + s * 0.85f);
+      path.reset();
+      path.moveTo(cx - s * 0.55f, cy + s * 0.8f);
+      path.lineTo(cx - s * 0.75f, cy + s * 1.35f);
+      path.lineTo(cx + s * 0.05f, cy + s * 0.8f);
+      path.close();
+      if (active) {
+        paint.setStyle(Paint.Style.FILL_AND_STROKE);
+        canvas.drawRoundRect(rect, s * 0.55f, s * 0.55f, paint);
+        canvas.drawPath(path, paint);
+        paint.setColor(0xFF000000);
+      } else {
+        paint.setStyle(Paint.Style.STROKE);
+        canvas.drawRoundRect(rect, s * 0.55f, s * 0.55f, paint);
+        canvas.drawPath(path, paint);
+        paint.setStyle(Paint.Style.FILL_AND_STROKE);
+      }
+      // dua tanda kutip kecil di dalam gelembung
+      paint.setStyle(Paint.Style.FILL_AND_STROKE);
+      paint.setStrokeWidth(s * 0.14f);
+      float qy = cy - s * 0.28f;
+      for (int i = 0; i < 2; i++) {
+        float qx = cx + (i == 0 ? -s * 0.45f : s * 0.45f);
+        canvas.drawCircle(qx, qy, s * 0.2f, paint);
+        canvas.drawLine(qx + s * 0.1f, qy, qx - s * 0.1f, qy + s * 0.5f, paint);
+      }
+      paint.setColor(color);
+      paint.setStyle(Paint.Style.FILL_AND_STROKE);
     }
 
     @Override
@@ -53,7 +101,9 @@ public class IslandViews {
       float cy = getHeight() / 2f;
       paint.setStrokeWidth(s * 0.3f);
       path.reset();
-      if (type == PLAY) {
+      if (type == LYRICS) {
+        drawLyrics(canvas, s, cx, cy);
+      } else if (type == PLAY) {
         path.moveTo(cx - s * 0.6f, cy - s);
         path.lineTo(cx + s * 0.95f, cy);
         path.lineTo(cx - s * 0.6f, cy + s);

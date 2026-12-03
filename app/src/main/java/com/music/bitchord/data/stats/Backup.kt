@@ -5,6 +5,7 @@ import android.net.Uri
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
+import com.music.bitchord.data.spotify.LocalPlaylistStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -28,8 +29,9 @@ import java.time.format.DateTimeFormatter
  *
  * ## What is in it
  *
- * Every preference except credentials (see [AppSettings.exportPrefs]), and every
- * month of listening. Not the audio cache, the downloads or the artwork: those
+ * Every preference except credentials (see [AppSettings.exportPrefs]), every
+ * month of listening, and the playlists made in the app (see
+ * [LocalPlaylistStore]), covers included. Not the audio cache, the downloads or the artwork: those
  * are megabytes that re-fetch themselves, and a backup that is mostly cache is
  * one nobody keeps.
  *
@@ -96,6 +98,7 @@ object Backup {
                 PrefValue.of(value)?.let { key to it }
             }.toMap(),
             listening = buckets,
+            playlists = LocalPlaylistStore.snapshot(withCovers = true),
         )
         (if (pretty) json else compactJson).encodeToStream(BackupFile.serializer(), file, out)
         out.flush()
@@ -137,11 +140,17 @@ object Backup {
         // Shares AppSettings' preference file, so it has already been
         // overwritten by the line above — it just doesn't know yet.
         SearchHistory.reload()
+        // Playlists live in a store of their own, so the settings import above never
+        // touched them. A file from before they were backed up has no list at all (null):
+        // that leaves the playlists on this phone alone. Otherwise they are merged in,
+        // never swapped, so an import can't wipe a playlist made since the backup.
+        val restoredPlaylists = file.playlists?.let { LocalPlaylistStore.restore(it) } ?: 0
         Summary(
             months = file.listening.size,
             settings = file.settings.size,
             from = file.versionName,
             at = file.exportedAt,
+            playlists = restoredPlaylists,
         )
     }
 
@@ -151,6 +160,7 @@ object Backup {
         val settings: Int,
         val from: String,
         val at: String,
+        val playlists: Int = 0,
     )
 
     private const val APP_TAG = "bitchord"
@@ -171,6 +181,32 @@ object Backup {
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
+        /** null = a backup from before playlists were kept in it. */
+        val playlists: List<StoredPlaylist>? = null,
+    )
+
+    /** A playlist made in the app, as kept in a backup. */
+    @Serializable
+    data class StoredPlaylist(
+        val id: String,
+        val title: String,
+        val songs: List<StoredSong> = emptyList(),
+        /** The picked cover, a JPEG as base64; null when it has none or was left out. */
+        val cover: String? = null,
+    )
+
+    /** One row of a [StoredPlaylist]: just what draws and plays it. */
+    @Serializable
+    data class StoredSong(
+        val videoId: String,
+        val title: String = "",
+        val artist: String = "",
+        val thumbnailUrl: String? = null,
+        val durationText: String? = null,
+        val artistId: String? = null,
+        val albumId: String? = null,
+        val albumName: String? = null,
+        val isVideo: Boolean = false,
     )
 
     /** One preference, with the type it has to be restored as. */
