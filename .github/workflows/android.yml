@@ -154,10 +154,12 @@ jobs:
             echo "===================== RINGKASAN ERROR ====================="
             echo "--- Task yang gagal ---"
             grep -n -A12 "What went wrong" build.log | head -40
-            echo "--- Error di file proyek (e: file) ---"
-            grep -n -E "^e: file:///home/runner/work" build.log | head -40
-            echo "--- Memori / crash compiler ---"
-            grep -n -E "OutOfMemoryError|GC overhead|Java heap space|Compiler crashed|Exception in thread" build.log | head -10
+            echo "--- Error compiler Kotlin (tanpa noise library) ---"
+            grep -n -E "^e: |^exception: " build.log | grep -v "/.gradle/caches/" | head -40
+            echo "--- File yang sedang dikompilasi saat crash ---"
+            grep -n -A14 -E "Backend Internal error|Exception during|File being compiled|The root cause|Compiler crashed|Unexpected error" build.log | head -70
+            echo "--- Memori ---"
+            grep -n -E "OutOfMemoryError|GC overhead|Java heap space" build.log | head -5
             echo "===================== AKHIR RINGKASAN ====================="
             echo "::error::Build gagal bukan karena download. Lihat RINGKASAN ERROR di atas."
             exit "$status"
