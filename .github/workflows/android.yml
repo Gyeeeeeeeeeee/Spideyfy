@@ -134,19 +134,30 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    # Retry otomatis: kalau Maven Central balas 429 (Too Many Requests), tunggu lalu coba lagi.
-    # Dependency yang sudah terunduh di percobaan sebelumnya dipakai ulang, jadi tiap retry makin ringan.
+    # Retry otomatis HANYA kalau gagalnya karena download dependency (mis. Maven Central balas 429).
+    # Kalau gagalnya error kode / kompilasi, langsung berhenti (tidak diulang) dan error-nya diringkas.
     - name: Build Signed Prod Release APK
       run: |
-        for attempt in 1 2 3 4; do
+        for attempt in 1 2 3; do
           echo "=== Percobaan build ke-$attempt ==="
-          if ./gradlew assembleProdRelease --no-daemon --stacktrace; then
+          set +e
+          ./gradlew assembleProdRelease 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 0 ]; then
             exit 0
           fi
-          echo "Build gagal, tunggu sebelum coba lagi..."
-          sleep $((attempt * 45))
+          if grep -q -E "Received status code 429|Could not resolve|Could not GET|Read timed out|Connection reset" build.log; then
+            echo "Gagal download dependency, tunggu lalu coba lagi..."
+            sleep $((attempt * 45))
+          else
+            echo "===================== RINGKASAN ERROR ====================="
+            grep -n -E "^e: |OutOfMemoryError|Internal compiler error|Execution failed for task|error:|AAPT:|Daemon will be stopped" build.log | head -80
+            echo "::error::Build gagal bukan karena download. Lihat RINGKASAN ERROR di atas."
+            exit "$status"
+          fi
         done
-        echo "::error::Build gagal setelah 4 percobaan."
+        echo "::error::Gagal download dependency setelah 3 percobaan."
         exit 1
 
     - name: Upload APK Artifact

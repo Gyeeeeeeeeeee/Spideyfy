@@ -1888,11 +1888,11 @@ fun SettingsScreen(
         ) {
             val islandContext = LocalContext.current
             com.music.bitchord.island.IslandSettings.init(islandContext)
-            val islandOn by com.music.bitchord.island.IslandSettings.enabled.collectAsStateWithLifecycle()
-            val islandLyrics by com.music.bitchord.island.IslandSettings.lyrics.collectAsStateWithLifecycle()
-            val islandTheme by com.music.bitchord.island.IslandSettings.theme.collectAsStateWithLifecycle()
-            val lockLyrics by com.music.bitchord.island.IslandSettings.lockLyrics.collectAsStateWithLifecycle()
-            val lockStyle by com.music.bitchord.island.IslandSettings.lockStyle.collectAsStateWithLifecycle()
+            val islandOn = com.music.bitchord.island.IslandSettings.enabled.collectAsStateWithLifecycle().value
+            val islandLyrics = com.music.bitchord.island.IslandSettings.lyrics.collectAsStateWithLifecycle().value
+            val islandTheme = com.music.bitchord.island.IslandSettings.theme.collectAsStateWithLifecycle().value
+            val lockLyrics = com.music.bitchord.island.IslandSettings.lockLyrics.collectAsStateWithLifecycle().value
+            val lockStyle = com.music.bitchord.island.IslandSettings.lockStyle.collectAsStateWithLifecycle().value
 
             val setIslandOn: (Boolean) -> Unit = { on ->
                 com.music.bitchord.island.IslandSettings.setEnabled(on)
