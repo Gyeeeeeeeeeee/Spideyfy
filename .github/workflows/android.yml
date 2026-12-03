@@ -152,7 +152,13 @@ jobs:
             sleep $((attempt * 45))
           else
             echo "===================== RINGKASAN ERROR ====================="
-            grep -n -E "^e: |OutOfMemoryError|Internal compiler error|Execution failed for task|error:|AAPT:|Daemon will be stopped" build.log | head -80
+            echo "--- Task yang gagal ---"
+            grep -n -A12 "What went wrong" build.log | head -40
+            echo "--- Error di file proyek (e: file) ---"
+            grep -n -E "^e: file:///home/runner/work" build.log | head -40
+            echo "--- Memori / crash compiler ---"
+            grep -n -E "OutOfMemoryError|GC overhead|Java heap space|Compiler crashed|Exception in thread" build.log | head -10
+            echo "===================== AKHIR RINGKASAN ====================="
             echo "::error::Build gagal bukan karena download. Lihat RINGKASAN ERROR di atas."
             exit "$status"
           fi

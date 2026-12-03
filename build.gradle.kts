@@ -77,3 +77,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }
+
+/*
+ * SpideyFy (CI): matikan "lint vital" saat build release.
+ * Lint bawaan AGP 8.10.1 memakai Kotlin 2.1 dan tidak bisa membaca library yang dikompilasi
+ * dengan Kotlin 2.3/2.4 (ktor 3.5, innertubex), jadi hanya memenuhi log dengan error
+ * "Module was compiled with an incompatible version of Kotlin". Lint tidak ikut masuk APK.
+ */
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
+        }
+    }
+}
