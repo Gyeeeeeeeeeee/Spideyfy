@@ -134,8 +134,20 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    # Retry otomatis: kalau Maven Central balas 429 (Too Many Requests), tunggu lalu coba lagi.
+    # Dependency yang sudah terunduh di percobaan sebelumnya dipakai ulang, jadi tiap retry makin ringan.
     - name: Build Signed Prod Release APK
-      run: ./gradlew assembleProdRelease
+      run: |
+        for attempt in 1 2 3 4; do
+          echo "=== Percobaan build ke-$attempt ==="
+          if ./gradlew assembleProdRelease --no-daemon --stacktrace; then
+            exit 0
+          fi
+          echo "Build gagal, tunggu sebelum coba lagi..."
+          sleep $((attempt * 45))
+        done
+        echo "::error::Build gagal setelah 4 percobaan."
+        exit 1
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
