@@ -21,11 +21,12 @@ object Announcements {
 
     val ALL: List<Announcement> = listOf(
         Announcement(
-            versionCode = 43,
-            title = "SpideyFy diperbarui",
+            versionCode = 46,
+            title = "SpideyFy 1.11.1",
             body = """
-                - Notifikasi update dari repo BitChord asli sudah dihapus.
-                - Sekarang ada pengumuman otomatis setiap kali SpideyFy diperbarui.
+                - Digabung dengan BitChord 1.11.1: fitur dan perbaikan terbaru ikut masuk.
+                - Dynamic Island, playlist lokal, dan Tambahkan lagu tetap ada.
+                - Update sekarang dicek dari repo SpideyFy sendiri, dan ada pengumuman otomatis seperti ini.
             """.trimIndent(),
         ),
     )

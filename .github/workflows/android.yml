@@ -25,6 +25,7 @@ jobs:
         LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
         LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+        ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -34,6 +35,7 @@ jobs:
           echo "LASTFM_API_KEY=$LASTFM_API_KEY"
           echo "LASTFM_SECRET=$LASTFM_SECRET"
           echo "LISTEN_TOGETHER_SERVER=$LISTEN_TOGETHER_SERVER"
+          echo "ADDON_AUTH_SERVER=$ADDON_AUTH_SERVER"
         } > local.properties
 
         # Buang spasi/enter/CR yang mungkin ikut ke secret, lalu decode
