@@ -53,8 +53,17 @@ object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest"
+    /**
+     * Repo GitHub milik SpideyFy sendiri, format "owner/repo" (contoh:
+     * "usernameku/Spideyfy"). Dikosongkan = pengecekan update dimatikan, jadi
+     * app tidak lagi menarik notifikasi dari repo BitChord asli.
+     * Isi nanti kalau kamu sudah rilis APK lewat GitHub Releases sendiri.
+     */
+    private const val UPDATE_REPO = "Gyeeeeeeeeeee/Spideyfy"
+
+    private val LATEST_RELEASE_URL: String?
+        get() = UPDATE_REPO.takeIf { it.isNotBlank() }
+            ?.let { "https://api.github.com/repos/$it/releases/latest" }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -78,7 +87,8 @@ object AppUpdateChecker {
 
     suspend fun check() = withContext(Dispatchers.IO) {
         runCatching {
-            val request = Request.Builder().url(LATEST_RELEASE_URL).build()
+            val releaseUrl = LATEST_RELEASE_URL ?: return@runCatching
+            val request = Request.Builder().url(releaseUrl).build()
             val body = Http.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             } ?: return@runCatching

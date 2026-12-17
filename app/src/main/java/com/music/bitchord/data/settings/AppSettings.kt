@@ -1260,6 +1260,20 @@ object AppSettings {
     }
 
     /**
+     * Versi terakhir yang pengumumannya sudah dilihat. Install baru hanya
+     * menyimpan versi sekarang (tidak menampilkan apa-apa); update dari versi
+     * lebih lama mengembalikan true SEKALI, lalu menandai sudah dilihat.
+     */
+    fun consumeAnnouncement(currentVersionCode: Int): Boolean {
+        val seen = prefs.getInt(KEY_ANNOUNCED_VERSION_CODE, -1)
+        if (seen == currentVersionCode) return false
+        prefs.edit().putInt(KEY_ANNOUNCED_VERSION_CODE, currentVersionCode).apply()
+        // seen == -1: belum pernah ada catatan. Kalau onboarding sudah selesai,
+        // berarti ini update dari build lama -> tampilkan. Install baru -> diam.
+        return seen != -1 || prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+    }
+
+    /**
      * A ceiling saved when there was only one applies to both connections.
      * Someone who picked Low to protect a data plan would not thank us for
      * quietly putting Wi-Fi *and* mobile back on High.
@@ -2381,6 +2395,7 @@ object AppSettings {
         "downloaded_collections",
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
+        KEY_ANNOUNCED_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
     )
 
@@ -2546,6 +2561,7 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_ANNOUNCED_VERSION_CODE = "announced_version_code"
 }
 
 

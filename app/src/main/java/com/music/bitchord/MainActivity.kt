@@ -312,6 +312,8 @@ import com.music.bitchord.ui.components.TranslationLanguageDialog
 import com.music.bitchord.ui.components.LyricsSourcesDialog
 import com.music.bitchord.ui.components.ServerEditorHost
 import com.music.bitchord.ui.components.UpdateAvailableDialog
+import com.music.bitchord.ui.components.AnnouncementDialog
+import com.music.bitchord.data.Announcements
 import com.music.bitchord.ui.components.WebDavConflictAlert
 import com.music.bitchord.ui.components.FieldConfig
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -954,6 +956,20 @@ private fun BitChordApp(
      * them made the top bar look like it had caught something the app hadn't.
      */
     val updateNotice = updateAvailable
+
+    // Pengumuman milik SpideyFy sendiri: sekali per versi baru (lihat Announcements.kt).
+    var announcement by rememberSaveable { mutableStateOf<Int?>(null) }
+    var announcementChecked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!announcementChecked) {
+            announcementChecked = true
+            if (AppSettings.consumeAnnouncement(BuildConfig.VERSION_CODE) &&
+                Announcements.forVersion(BuildConfig.VERSION_CODE) != null
+            ) {
+                announcement = BuildConfig.VERSION_CODE
+            }
+        }
+    }
 
     LaunchedEffect(updateNotice) {
         if (updateNotice != null && !updateDialogShown) {
@@ -5952,6 +5968,20 @@ private fun BitChordApp(
                                     }
                                 }
                             },
+                        )
+                    }
+                }
+            }
+
+            // ---- Pengumuman update SpideyFy (sekali per versi; setelah welcome selesai) ----
+            if (onboardingComplete) {
+                announcement?.let { code ->
+                    Announcements.forVersion(code)?.let { a ->
+                        AnnouncementDialog(
+                            title = a.title,
+                            body = a.body,
+                            hazeState = hazeState,
+                            onDismiss = { announcement = null },
                         )
                     }
                 }
