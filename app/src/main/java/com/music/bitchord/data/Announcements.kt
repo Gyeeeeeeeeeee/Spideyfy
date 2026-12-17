@@ -21,6 +21,11 @@ object Announcements {
 
     val ALL: List<Announcement> = listOf(
         Announcement(
+            versionCode = 47,
+            title = "Spideyfy Wrapped",
+            body = "- Wrapped 3D dari lagu yang kamu putar tahun ini. Buka Replay, lalu ketuk **Spideyfy Wrapped**.",
+        ),
+        Announcement(
             versionCode = 46,
             title = "SpideyFy 1.11.1",
             body = """

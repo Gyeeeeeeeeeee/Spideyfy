@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.ui.zIndex
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -142,7 +143,22 @@ fun ReplayScreen(
         if (summary != null) landed = true
     }
 
+    var showWrapped by rememberSaveable { mutableStateOf(false) }
+    if (showWrapped) {
+        SpideyfyWrapped(
+            onStart = { wrapped -> wrapped.songs.firstOrNull()?.let { onPlaySong(it.song) } },
+            onClose = { showWrapped = false },
+        )
+    }
+
     Box(modifier.fillMaxSize()) {
+        androidx.compose.material3.Button(
+            onClick = { showWrapped = true },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(1f)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 12.dp),
+        ) { androidx.compose.material3.Text("▶ Spideyfy Wrapped") }
         MeshGradientBackground(palette = palette, trackKey = leadArtwork, animated = false)
         // The mesh is built to sit behind a player, where the only thing over it
         // is a handful of large controls. A page of ranked lists needs a good
