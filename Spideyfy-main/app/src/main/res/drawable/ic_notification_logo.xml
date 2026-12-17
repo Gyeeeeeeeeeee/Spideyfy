@@ -1,0 +1,29 @@
+<!--
+  Status-bar / notification variant of the BitChord mark (assets/LogoTransparent.svg).
+
+  Notification small icons are drawn as a silhouette: the system throws away
+  every colour and keeps only the alpha channel, so the fill has to be opaque
+  white. The source art is 400x484, so the group scales its real
+  bounds down to the 22x22 content box Android expects inside a 24x24 canvas.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <group
+      android:scaleX="0.04545"
+      android:scaleY="0.04545"
+      android:translateX="2.91"
+      android:translateY="1">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M156,308 a44,56 0 1,0 88,0 a44,56 0 1,0 -88,0 Z M174,228 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="15"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M200,8 L200,205 M158,283 L74,224 L40,274 M154,308 L57,308 L32,367 M158,333 L74,392 L57,451 M166,258 L99,174 L66,190 M242,283 L326,224 L360,274 M246,308 L343,308 L368,367 M242,333 L326,392 L343,451 M234,258 L301,174 L334,190" />
+  </group>
+</vector>

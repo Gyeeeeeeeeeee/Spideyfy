@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connecting">Menghubungkan…</string>
+    <string name="no_phone_title">Ponsel tidak terhubung</string>
+    <string name="no_phone_body">Buka SpideyFy di ponselmu, dan dekatkan dengan jam tanganmu.</string>
+    <string name="retry">Coba lagi</string>
+    <string name="nothing_playing">Tidak Ada yang Diputar</string>
+    <string name="nothing_playing_body">Putar sesuatu di SpideyFy pada ponselmu.</string>
+    <string name="resume">Lanjutkan</string>
+    <string name="up_next">Berikutnya</string>
+    <string name="queue_empty">Tidak ada yang berikutnya</string>
+    <string name="loading">Memuat…</string>
+    <string name="playing_now">Sedang Diputar</string>
+    <string name="more">Lainnya</string>
+    <string name="shuffle">Acak</string>
+    <string name="repeat">Ulangi</string>
+    <string name="repeat_off">Mati</string>
+    <string name="repeat_all">Semua</string>
+    <string name="repeat_one">Satu</string>
+    <string name="on">Hidup</string>
+    <string name="off">Mati</string>
+    <string name="love">Suka</string>
+    <string name="loved">Disukai</string>
+    <string name="volume">Volume</string>
+    <string name="on_phone">Di ponsel</string>
+    <string name="play">Putar</string>
+    <string name="pause">Jeda</string>
+    <string name="next">Berikutnya</string>
+    <string name="previous">Sebelumnya</string>
+    <string name="output">Keluaran</string>
+    <string name="this_watch">Jam tangan ini</string>
+    <string name="watch_speaker">Speaker atau headphone jam tangan</string>
+    <string name="on_phone_output">Di ponsel</string>
+    <string name="phone_speaker">Speaker ponsel</string>
+    <string name="wired_headphones">Headphone berkabel</string>
+    <string name="usb_audio">Audio USB</string>
+    <string name="hdmi">HDMI</string>
+    <string name="other_output">Keluaran lain</string>
+    <string name="moving_to_watch">Memindahkan ke jam tangan…</string>
+    <string name="update_channel">Pembaruan</string>
+    <string name="update_ready">Pembaruan SpideyFy siap</string>
+    <string name="update_tap">Ketuk untuk memasang pembaruan dari ponselmu.</string>
+</resources>

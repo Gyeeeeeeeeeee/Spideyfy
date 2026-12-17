@@ -1,0 +1,4 @@
+downloads/
+.buildozer/
+bin/
+__pycache__/
