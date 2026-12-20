@@ -281,7 +281,7 @@ object AppUpdateChecker {
         _download.value = DownloadState.Downloading(0f)
 
         val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-        val target = File(dir, "bitchord-${info.version}.apk")
+        val target = File(dir, "spideyfy-${info.version}.apk")
         val partial = File(dir, target.name + PARTIAL_SUFFIX)
         // Drop anything that isn't this version's partial download.
         dir.listFiles()?.forEach { if (it != partial) it.delete() }

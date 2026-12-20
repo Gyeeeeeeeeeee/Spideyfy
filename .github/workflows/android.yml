@@ -3,7 +3,11 @@ name: Android Release APK
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-prod-release:
@@ -133,6 +137,18 @@ jobs:
         print("Ikon SpideyFy terpasang. Warna latar:", bg_hex)
         PYEOF
 
+    # Rilis = push tag, contoh: git tag v1.12.0 && git push origin v1.12.0
+    # Nomor versi app diambil dari tag (v1.12.0 -> 1.12.0), jadi aplikasi yang sudah
+    # terpasang melihat versi ini lebih baru dan memunculkan pemberitahuan update.
+    - name: Set version from tag
+      if: startsWith(github.ref, 'refs/tags/v')
+      run: |
+        VER="${GITHUB_REF_NAME#v}"
+        CODE=$((1000 + GITHUB_RUN_NUMBER))
+        sed -i -E "s/(extra\[\"bitchordVersionName\"\] = )\"[^\"]*\"/\1\"$VER\"/; s/(extra\[\"bitchordVersionCode\"\] = )[0-9]+/\1$CODE/" build.gradle.kts
+        sed -i -E "s/(versionCode = )[0-9]+/\1$CODE/" tv/build.gradle.kts
+        grep -n 'bitchordVersion' build.gradle.kts
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
@@ -193,3 +209,28 @@ jobs:
         name: spideyfy-tv-prod-release-signed
         path: tv/build/outputs/apk/prod/release/*.apk
         if-no-files-found: error
+
+    # Hanya saat push tag: bikin halaman Release di GitHub dan lampirkan APK dengan nama
+    # SpideyFy-v<versi>[_<abi>].apk. Nama inilah yang dicari pengecek update di dalam app.
+    - name: Publish GitHub Release
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        TAG="$GITHUB_REF_NAME"
+        mkdir -p release
+        for f in app/build/outputs/apk/prod/release/*.apk; do
+          [ -e "$f" ] || continue
+          abi=$(basename "$f" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64' | head -1 || true)
+          if [ -n "$abi" ]; then
+            cp "$f" "release/SpideyFy-${TAG}_${abi}.apk"
+          else
+            cp "$f" "release/SpideyFy-${TAG}.apk"
+          fi
+        done
+        ls -la release
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          gh release upload "$TAG" release/*.apk --clobber
+        else
+          gh release create "$TAG" release/*.apk --title "SpideyFy $TAG" --generate-notes
+        fi
